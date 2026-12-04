@@ -1,0 +1,15 @@
+# Use LF in the repository and working tree across platforms.
+* text=auto eol=lf
+
+# Keep Windows batch files compatible with cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Preserve the bytes of screenshots and documents.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary

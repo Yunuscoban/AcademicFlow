@@ -1,0 +1,50 @@
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+out/
+bin/
+obj/
+coverage/
+.vite/
+.cache/
+.npm/
+*.tsbuildinfo
+
+# Local environment and credentials
+.env
+.env.*
+.envrc
+*.env
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.dump
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+tmp/
+temp/
+
+# Editor and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Compiled binaries and local delivery archives
+*.dll
+*.exe
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz

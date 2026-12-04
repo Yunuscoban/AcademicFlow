@@ -1,0 +1,191 @@
+# AkademiTrack proje planı
+
+Son güncelleme **5 Aralık 2026**. Aşama **proje temeli ve teknik planlama**.
+
+## 1. Hedef ve iş akışları
+
+AkademiTrack, BMB315 dersi için öğrenci ile danışman arasındaki tez ve bitirme projesi sürecini yönetir. Danışman seçimi proje üzerinden yapılır. Her projenin bir öğrencisi ve bir danışmanı vardır. Öğrencinin birden fazla projesi olabilir.
+
+| Rol | Yapabildikleri |
+|---|---|
+| Öğrenci | Halka açık kayıt ve giriş, kişisel panel, danışman dizini, kendi projelerini oluşturma ve takip etme, uygun durumdaki projelerini düzenleme veya silme, reddedilen talebi yeniden gönderme, kendi geri bildirimlerini okuma, görüşme isteme ve izin verilen görüşmeleri iptal etme |
+| Danışman | Giriş, kişisel panel, kendisine yönlendirilen projeler ve onaylanmış projelerindeki öğrenci listesi, proje kararı ve ilerleme güncellemesi, geri bildirim yazma, görüşme onayı veya reddi, iptal ve görüşme sonucu kaydı |
+| Kurulum operatörü | Uygulamanın çalıştığı güvenilir ortamda komut satırından danışman hesabı oluşturma |
+
+### Proje durumları
+
+| Başlangıç | İşlem ve yetki | Sonuç |
+|---|---|---|
+| Yeni | Öğrenci başlık, açıklama ve tür (`thesis` veya `graduation_project`) girer, dizinden danışman seçer. | `pending`, ilerleme %0 |
+| `pending` | Öğrenci içeriği ve danışman seçimini günceller veya projeyi siler. | `pending` veya silinmiş kayıt |
+| `pending` | Danışman talebi onaylar veya gerekçe girerek reddeder. | `active` veya `rejected` |
+| `rejected` | Öğrenci içerik düzenler, projeyi siler veya seçtiği danışmana yeniden gönderir. Yeniden gönderimde önceki karar gerekçesi temizlenir. | `rejected`, silinmiş kayıt veya `pending` |
+| `active` | Danışman ilerlemeyi 0–99 aralığında tam sayı olarak günceller veya açık görüşme kalmadığında projeyi tamamlar. | `active` veya `completed` (%100) |
+
+Öğrenci kendi projesinde düzenleme ve yeniden gönderme işlemlerini ayrı düğmelerden başlatır. Reddedilen projede danışman değişimi yeniden gönderim sırasında yapılır. Görüşme talebi yalnız `active` projede açılır. Danışman geri bildirimini `active` projede yazar ve tamamlanmış projede geçmişi görüntüleyebilir. `completed` proje geçmişi görüntülemeye açıktır. Proje üzerinde açık görüşme, `pending` veya `approved` görüşme anlamına gelir.
+
+### Görüşme durumları
+
+| Başlangıç | İşlem ve yetki | Sonuç |
+|---|---|---|
+| Yeni | Öğrenci kendi etkin projesinde, gelecekte başlayan ve bitişi başlangıçtan sonra olan bir aralık ister. | `pending` |
+| `pending` | Danışman gelecekteki boş aralığı onaylar veya gerekçe ile talebi reddeder. | `approved` veya `rejected` |
+| `pending` | Öğrenci talebini iptal eder. | `cancelled` |
+| `approved` | Öğrenci başlangıçtan önce iptal eder. Danışman, görüşme yapılmadıysa gerekçe ile iptal edebilir. | `cancelled` |
+| `approved` | Danışman bitişten sonra yapılmış görüşmenin sonucunu girer. | `completed` |
+
+`rejected`, `cancelled` ve `completed` son durumlardır. Yeni saat için yeni talep açılır. Vakti geçen bekleyen talepler reddedilebilir veya iptal edilebilir. API, ofset içeren ISO 8601 tarihlerini alır ve UTC saklar. Arayüz tarihi `Europe/Istanbul` saat diliminde gösterir.
+
+Onaylı görüşme, danışman ve öğrenci için saat aralığını ayırır. Yeni talepte ve onay anında her iki katılımcının tüm projelerindeki onaylı görüşmeler kontrol edilir. Aralıklar `[startsAt, endsAt)` olarak değerlendirilir. Böylece bitiş ve sonraki başlangıç aynı an olabilir. Bekleyen talepler onay sırasına kadar yer ayırmaz.
+
+## 2. Mimari
+
+| Parça | Sorumluluk |
+|---|---|
+| `frontend/` | React ve React Router, korumalı rotalar, React Context ile oturum ve rol bilgisi, Vite ve Tailwind CSS. Sayfalar, ortak bileşenler ve API istemcisi ayrı dosyalarda tutulur. |
+| `backend/` | Express ve JavaScript. Route istek yolunu, middleware kimlik ve rol denetimini, validation istek şemasını, controller HTTP yanıtını, service iş kurallarını ve model ilişkileri yönetir. Kaynak sahipliği ve transaction kontrolleri service katmanındadır. Express uygulaması ağ dinleyicisinden ayrı dışa aktarılır. |
+| `backend/migrations/` | Sequelize CLI ile sıralı ve sürümlü MySQL migration dosyaları. Uygulanan sürümler `SequelizeMeta` tablosunda izlenir. |
+| Depo kökü | Compose, Docker derleme yapılandırması ve gizlisiz yapılandırma örneği. Ön ve arka uç npm kilit dosyaları kendi klasörlerinde tutulur. |
+
+Yerel geliştirmede Vite `/api` isteklerini Express'e iletir. Compose çalıştırmasında Express derlenmiş React dosyalarını ve API'yi aynı adresten sunar. SPA geri dönüşü tarayıcı sayfalarına uygulanır. Bilinmeyen `/api` istekleri JSON 404 alır.
+
+Kurulu Node.js 26 LTS serisi kullanılacak. Backend için Express 5, Sequelize 6 ve `mysql2`, veri tabanı için MySQL 8.4 LTS planlandı. Sequelize CLI migration dosyaları ve backend CommonJS, Vite kodu ES modülleri kullanır. Kesin bağımlılık sürümleri temel kurulumda motor gereksinimleri, bcrypt kurulumu ve derleme kontrolüyle seçilip npm kilit dosyalarına işlenecek. [Node.js sürümleri](https://nodejs.org/en/about/previous-releases) · [Express sürüm desteği](https://expressjs.com/en/support/) · [Sequelize sürüm desteği](https://sequelize.org/releases/) · [Sequelize migration rehberi](https://sequelize.org/docs/v6/other-topics/migrations/) · [Vite gereksinimleri](https://vite.dev/guide/) · [MySQL 8.4 referans kılavuzu](https://dev.mysql.com/doc/refman/8.4/en/)
+
+## 3. Veri modeli ve ERD
+
+```mermaid
+erDiagram
+    USERS ||--o{ PROJECTS : "öğrenci olarak oluşturur"
+    USERS ||--o{ PROJECTS : "danışman olarak değerlendirir"
+    PROJECTS ||--o{ MEETINGS : "görüşme içerir"
+    PROJECTS ||--o{ FEEDBACK : "geri bildirim alır"
+    USERS ||--o{ FEEDBACK : "danışman olarak yazar"
+```
+
+| Tablo | Alanlar ve kısıtlar |
+|---|---|
+| `users` | `id` (PK), `full_name`, `email` (normalize edilmiş ve benzersiz), `password_hash`, `role` (`student`, `advisor`), `created_at`, `updated_at`. |
+| `projects` | `id` (PK), `student_id` → `users.id`, `advisor_id` → `users.id`, `title`, `description`, `type`, `status`, `progress`, `decision_note`, zaman damgaları. İlerleme 0–100 aralığındadır ve katılımcı kimlikleri birbirinden farklıdır. |
+| `meetings` | `id` (PK), `project_id` → `projects.id`, `starts_at`, `ends_at`, `status`, `request_note`, `decision_note`, `outcome`, zaman damgaları. Başlangıç bitişten öncedir. Katılımcılar projeden okunur. |
+| `feedback` | `id` (PK), `project_id` → `projects.id`, `advisor_id` → `users.id`, `body`, `created_at`. Yazar kimliği oturumdan alınır. |
+
+- InnoDB ve `utf8mb4` kullanılır. FK alanları zorunludur ve silme davranışı `RESTRICT` olur. Silme yalnız görüşme ve geri bildirim geçmişi oluşmamış bekleyen veya reddedilmiş projeler için açılır. Roller, atama ve duruma bağlı alanlar service katmanında doğrulanır.
+- Başlangıç indeksleri `users(email)` için unique, `projects(student_id, status)`, `projects(advisor_id, status)`, `meetings(project_id, status, starts_at)` ve `feedback(project_id, created_at, id)` için bileşik indekslerdir. Sorgu planı gerçek liste ve çakışma sorgularında kontrol edilir.
+- Proje geçişleri ve alt kayıt yazımları önce ilgili proje satırını kilitler. Görüşme yazımları aynı transaction içinde katılımcı kullanıcı satırlarını artan kimlik sırasıyla kilitler. Onay çakışma kontrolü bu kilitler alındıktan sonra `READ COMMITTED` görünümünde yapılır. Böylece farklı projelerden gelen eşzamanlı onaylar da ortak katılımcı üzerinden sıraya girer. Başarısız işlem geri alınır. [MySQL transaction izolasyonu](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [MySQL kilit sırası](https://dev.mysql.com/doc/refman/8.4/en/internal-locking.html)
+- Şema migration ile boş bir veri tabanında kurulabilir. Uygulama başlarken bekleyen migration'lar kayıt tablosuna göre uygulanır. Geri alma adımları boş test veritabanında doğrulanır. MySQL DDL adımları ayrı tutulur ve kısmi hata sonrası şema durumu teşhis edilir.
+
+## 4. REST API
+
+Tüm yollar `/api` önekini kullanır. Yol kimlikleri pozitif tam sayıdır. Başarılı JSON yanıtı `{ data }` yapısındadır. Sayfalı listeler ayrıca `meta` içinde `page`, `pageSize` ve `total` döndürür. Hata yanıtı `{ error: { code, message, details? } }` yapısındadır. HTTP 204 yanıtlarının gövdesi boştur.
+
+| Metot | Yol | Yetki ve davranış | Başarı |
+|---|---|---|---|
+| GET | `/health` | Sağlık kontrolü, veri tabanı bağlantısı hazır olduğunda cevap verir. | 200 |
+| POST | `/auth/register` | Herkese açık öğrenci kaydı. | 201 |
+| POST | `/auth/login` | İki rol için ortak giriş ve oturum çerezi. | 200 |
+| GET | `/auth/me` | Oturumdaki kullanıcının kimliği ve rolü. | 200 |
+| POST | `/auth/logout` | Oturum çerezini temizler, tekrar çağrılabilir. | 204 |
+| GET | `/dashboard` | Her rol için erişilebilir projelerin özetleri ve yaklaşan onaylı görüşmeler. Danışman öğrenci sayısını da görür. | 200 |
+| GET | `/advisors` | Öğrenci için danışman dizini. Kimlik ve görünen ad döner. | 200 |
+| GET | `/students` | Danışmanın kendi etkin ve tamamlanmış projelerinden türetilen tekil öğrenci listesi. | 200 |
+| GET | `/projects` | Öğrencinin kendi projeleri veya danışmana yönlendirilmiş projeler. Arama, filtre, sayfalama. | 200 |
+| POST | `/projects` | Öğrenci geçerli danışmana yeni proje talebi açar. | 201 |
+| GET | `/projects/:projectId` | Yalnız projedeki öğrenci veya danışman. | 200 |
+| PATCH | `/projects/:projectId` | Öğrenci kendi bekleyen ve reddedilen projesini düzenler. Reddedilen talebi yeniden gönderme eylemi de bu uçtan yapılır. | 200 |
+| DELETE | `/projects/:projectId` | Öğrenci kendi uygun durumdaki projesini siler. | 204 |
+| PATCH | `/projects/:projectId/tracking` | Atanmış danışman proje kararı, ilerleme veya tamamlama işlemini yapar. | 200 |
+| GET | `/projects/:projectId/feedback` | Yalnız projedeki öğrenci veya danışman. | 200 |
+| POST | `/projects/:projectId/feedback` | Atanmış danışman etkin projeye geri bildirim yazar. | 201 |
+| GET | `/meetings` | Kullanıcı kendi projelerindeki görüşmeleri listeler. İsteğe bağlı proje ve durum filtresi. | 200 |
+| POST | `/projects/:projectId/meetings` | Öğrenci kendi etkin projesi için görüşme ister. | 201 |
+| PATCH | `/meetings/:meetingId/status` | İlgili danışman onay, ret, iptal veya sonuç girer. İlgili öğrenci kurala göre iptal eder. | 200 |
+
+Ana listede `q` ile başlık araması, `type` ve `status` ile birleştirilebilir filtreleme, `page` ve `pageSize` ile sayfalama kullanılır. Varsayılan sayfa boyutu 10, üst sınır 50'dir. Sıra `created_at DESC, id DESC` olur. `total`, rol kapsamı, arama ve filtre uygulanmış kayıt sayısıdır. Arama dizisi, sorgu değerleri ve sıralama sunucuda denetlenir.
+
+| Kod | Kullanım |
+|---|---|
+| 400 | Geçersiz JSON, kimlik, sorgu, gövde veya alan değeri. |
+| 401 | Hatalı giriş ya da korumalı uçta eksik, geçersiz veya süresi geçmiş oturum. |
+| 403 | İşlemi yapamayan rol veya yazma isteğinde geçersiz tarayıcı kaynağı. |
+| 404 | Kayıt yok ya da kimlikle erişilen kaynak mevcut kullanıcının kapsamı dışında. |
+| 409 | Yinelenen e-posta, geçersiz durum geçişi, açık görüşme varken projeyi tamamlama veya saat çakışması. |
+| 429 | Kimlik doğrulama deneme sınırı aşıldı. |
+| 500 / 503 | Beklenmeyen sunucu hatası / sağlık kontrolünde servis henüz hazır değil. |
+
+## 5. Ekranlar ve kullanıcı deneyimi
+
+| Ekran | Rota | Kullanıcı akışı |
+|---|---|---|
+| Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, başarılı girişte yetkiye uygun panel. |
+| Kişisel panel | `/dashboard` | API'den duruma göre proje sayıları ve yaklaşan onaylı görüşmeler. Danışmanda ayrıca atanmış öğrenci sayısı. |
+| Proje listesi | `/projects` | Arama, durum ve tür filtreleri, sayfa kontrolleri, yeni proje bağlantısı. Filtreler adres çubuğuna yansır. |
+| Proje detayı | `/projects/:projectId` | Durum ve ilerleme, karar gerekçesi, geri bildirimler ve proje görüşmeleri. Yetkiye uygun işlem düğmeleri. |
+| Proje ekleme ve düzenleme | `/projects/new`, `/projects/:projectId/edit` | Öğrenci için danışman seçimi ve alan doğrulaması. Uygun projeyi silmede onay adımı. |
+| Danışman ve öğrenci dizinleri | `/advisors`, `/students` | Öğrencide danışman seçimine, danışmanda ilgili öğrencilerin projelerine erişim. |
+| Görüşmeler | `/meetings` | Geçmiş ve yaklaşan görüşmeler, duruma göre onay, ret, iptal ve sonuç işlemleri. |
+
+Oturum ilk açılışta `GET /api/auth/me` ile doğrulanır. React Router yetkiye göre ekranı açar ve süresi dolan oturumda giriş akışını gösterir. Metinler Türkçedir. Tekrarlanan arayüz metinleri ve durum etiketleri merkezi modüllerde tutulur. İkinci dil, temel gereksinimler tamamlandıktan sonra ele alınır.
+
+Akademik iş akışına uygun özgün renk, tipografi ve bileşenler kullanılır. Semantik başlıklar, `main` ve `nav`, görünür klavye odağı, form hata bağlantıları ve okunabilir kontrast sağlanır. Ekranlar 360, 768 ve 1440 piksel genişlikte, klavye ile ve yükleniyor, boş, hata, başarı durumlarıyla sınanır.
+
+## 6. Güvenlik
+
+- Açık kayıt yalnız öğrenci oluşturur. Gövdedeki `role` gibi tanımsız alanlar 400 ile reddedilir. Danışman, örneğin `docker compose exec app npm run advisor:create` ile çalıştırılacak operatör komutuyla açılır. Komut parolayı görüntülemeden okur, bcrypt ile hashler ve mevcut kullanıcıyı kendiliğinden değiştirmez.
+- Bcrypt maliyet faktörü için başlangıç değeri 12'dir. Parola girdi sınırı bcrypt'in 72 UTF-8 bayt sınırına uyar. Girişte geçersiz e-posta ve parola için aynı hata döndürülür. IP başına giriş denemesi sınırı, e-posta ile IP birleşimine göre ek sınır ve kayıt uç noktası için ayrı hız sınırı uygulanır. Proxy güveni dağıtım adresine göre açıkça yapılandırılır.
+- JWT yaklaşık 30 dakika geçerlidir. İmza algoritması, veren ve hedef açıkça doğrulanır. Token kullanıcı kimliğini taşır. Rol ve kaynak kapsamı her korumalı istekte sunucudan kontrol edilir. Tarayıcı JWT'yi `HttpOnly`, `SameSite=Lax` ve HTTPS'te `Secure` çerezde taşır. API, veri değiştiren tarayıcı isteklerinde `Origin` başlığını yapılandırılmış uygulama adresiyle bire bir karşılaştırır. Çıkış çerezi siler. HTTPS dışında çerez ve Helmet ayarlarının gevşetilmesi yerel HTTP çalıştırmasıyla sınırlıdır.
+- Gövde, parametre ve sorgu şemaları izin verilen alanları, türleri ve boyut sınırlarını tanımlar. Veriler ORM üzerinden geçirilir ve sorgu metnine kullanıcı girdisi eklenmez. Ekranlar kullanıcı içeriğini React metni olarak gösterir. Helmet ve CSP kullanılır. API hata yanıtlarında seçili alanlar döner ve günlüklerde parola, çerez ve token tutulmaz. [Express güvenlik rehberi](https://expressjs.com/en/advanced/best-practice-security/)
+- JWT imza anahtarı ve veritabanı parolaları ortam değişkenlerinden alınır. Eksik gerekli yapılandırma başlangıçta anlaşılır hata ile durdurulur. Gizlisiz `.env.example` sürümlenir. Gerçek `.env` Git ve Docker derleme bağlamı dışında tutulur.
+
+## 7. Docker ve migration
+
+- `compose.yaml` içinde `app` ve `db` servisleri yer alır. Çok aşamalı Docker derlemesi React çıktısını üretir ve Express ile aynı çalışma imajına alır. `app` dahili ağda MySQL'e `db:3306` üzerinden, yalnız proje şemasına yetkili kök dışı hesapla bağlanır. Yerel Compose kurulumunda uygulama portu localhost'a bağlanır. MySQL portu iç ağda kalır.
+- MySQL verisi adlandırılmış bir volume'da kalır. DB healthcheck yetkili bağlantıyla basit sorgu çalıştırır. `app`, `service_healthy` koşuluyla başlar, çalışma imajındaki Sequelize CLI ile bekleyen migration'ları tek uygulama kopyasının başlangıcında uygular ve başarıdan sonra HTTP dinleyicisini açar. Uygulama healthcheck'i `/api/health` üzerinden DB erişimini sınar. [Docker Compose başlangıç sırası](https://docs.docker.com/compose/how-tos/startup-order)
+- Yerel `.env` kurulumu bir defa yapıldıktan sonra çalıştırma `docker compose up --build` ile olur. Boş volume ile kurulum, iki servisin sağlığı, migration tekrarı, tarayıcıdan giriş ve aynı volume ile servisler yeniden oluşturulduğunda verinin kalması doğrulanır.
+
+## 8. Gereksinim takibi ve kabul kriterleri
+
+| Değerlendirme | Doğrulanabilir kabul kriteri | Durum |
+|---|---|---|
+| Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Planlandı |
+| REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Planlandı |
+| Veritabanı ve ilişkiler (15) | Temiz MySQL şemasında migration ile en az 3 ilişkili tablo oluşur. FK ihlali ve yinelenen e-posta veri tabanında reddedilir. Projenin öğrenci, danışman, görüşme ve geri bildirim ilişkileri geçerli kayıtlarla doğrulanır. | Planlandı |
+| Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Planlandı |
+| Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Planlandı |
+| Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Motor erişimi doğrulandı, uygulama kurulumu planlandı |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | Planlandı |
+| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Git kuralları hazır, depo geçmişi boş |
+| README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Başlangıç README hazır, teslim planlandı |
+
+Jest ve Supertest entegrasyon testleri ayrı bir MySQL test şeması kullanır. Test başlangıcı test ortamını ve şema adını doğrular. Çakışma testi, bir ortak katılımcıya ait iki talebi farklı HTTP isteklerinden aynı anda onaylamaya çalışır. Birinin 200, diğerinin 409 aldığı ve veride tek onay kaldığı kontrol edilir. Bitişik saatler ve ortak katılımcısı olmayan görüşmeler de sınanır.
+
+## 9. Geliştirme ve teslim takvimi
+
+Yaklaşık 21 gün için hedef, her gün en az bir anlamlı geliştirme ve toplam 30–40 gerçek commit. Akademik minimum 20 anlamlı commit ve dört farklı haftadır. Commit ve push açık talimatla yapılır.
+
+| Tarih (2026) | Hedef ve doğrulama |
+|---|---|
+| 5–6 Aralık | Teknik plan ve başlangıç belgeleri. Sonraki talimatla frontend/backend iskeleti, ilk kullanıcı migration'ı, sağlık ucu ve Compose açılış doğrulaması. |
+| 7–10 Aralık | Kayıt, giriş, operatör komutu, oturum bağlamı ve korumalı rotalar. İki rolün giriş akışı ve rol sınırları. |
+| 11–14 Aralık | Danışman seçimi, proje CRUD ve karar akışı, ana liste ve ilk rol panelleri. |
+| 15–19 Aralık | Görüşme ve geri bildirim akışları, panel özetleri, MySQL transaction ve çakışma testleri. |
+| 20–23 Aralık | Erişilebilirlik, mobil düzen, güvenlik, Docker temiz kurulum, kalıcılık ve regresyon kontrolleri. |
+| 24–25 Aralık | Gerçek ekran görüntüleri, README, git geçmişi ve ZIP kontrolü. ADYS'de ilan edilen takvime göre teslim. |
+
+5–25 Aralık aralığı ISO takvimine göre 49, 50, 51 ve 52. haftalara değiyor. Bu plan, 5–6 Aralık'ta gerçek geliştirme çalışmasının commit edilmesine ve hocanın haftaları takvim haftası olarak saymasına bağlı. Yorum farklıysa 21 günlük süre ve dört hafta şartı birlikte karşılanamayabilir. Dersin hafta yorumu ve kesin son teslim tarihi erkenden teyit edilmeli.
+
+Teslim adı `OgrenciNo_AdSoyad_BMB315.zip`. Paket, kaynak kodu, çalışır `.git` klasörünü, README ve ekran görüntülerini, migration dosyalarını ve gerekli kaynak yapılandırmalarını içerir. `node_modules`, `bin`, `obj`, `dist`, `build`, DLL, EXE, bağımlılık klasörleri, diğer paketlenmiş dosyalar, gerçek `.env`, parola ve büyük medya dosyaları çıkarılır. Arşiv açıldıktan sonra içeriği, Git geçmişi ve çalıştırma yönergesi denetlenir. Teslim yalnız ADYS üzerinden ve ilan edilen son tarihten önce yapılır.
+
+## 10. Riskler ve ilerleme
+
+| Risk | Önlem |
+|---|---|
+| Hafta hesabı veya ADYS tarihi belirsiz. | Ders duyurusunu ve hafta yorumunu erken teyit et. Dört haftaya gerçek çalışma yay ve commit tarihlerini koru. |
+| Windows'ta `npm.ps1` yerel çalıştırma ilkesiyle engellenebiliyor. | Sistem ayarlarını koruyarak PowerShell'de `npm.cmd` kullan. Derlemeyi Windows ve Linux konteynerinde doğrula. |
+| Yeni Node LTS ile yerel modül veya imaj uyumsuzluğu. | İskelet aşamasında bcrypt, `mysql2` ve Vite kurulum/derleme kontrolü yap. Doğrulanan bağımlılıkları kilitle. |
+| Paralel görüşme onayları veya proje kapatma işlemi takvim bütünlüğünü bozabilir. | Gerçek MySQL üzerinde ortak satır kilitleri ve eşzamanlılık testleri uygula. |
+| Oturum çerezi yerel HTTP ve HTTPS ortamlarında farklı davranır. | Yerel Compose ve HTTPS ayarlarını açıkça ayır. Origin, çerez bayrakları ve çıkışı iki yapılandırmada doğrula. |
+| Teslim arşivi eksik veya gizli dosya içeriyor olabilir. | Arşivi ayrı bir klasöre açarak `.git`, geçmiş, kaynak dosyaları, gizli bilgiler ve README kurulum adımlarını kontrol et. |
+
+İlk kontrolde depo kökünde yalnız `.git` bulundu. `main` dalı ve Git kullanıcı kimliği yapılandırılmış, commit geçmişi ve uzak depo bağlantısı bulunmuyor. Node.js 26.14.0, `npm.cmd` 11.21.3, Git 2.56.1, VS Code 1.149.0, Docker istemcisi ve motoru 29.10.1, Compose 5.8.1 doğrulandı. Bu aşamada başlangıç dosyaları hazırlandı. Uygulama, migration, otomatik testler ve Compose ile servis başlatma henüz hazırlanmadı veya çalıştırılmadı.
+
+Bir sonraki görev, sonraki talimatla çalışır frontend/backend iskeletini, MySQL bağlantısını, ilk migration'ı, sağlık ucunu ve asgari Compose kurulumunu hazırlamaktır.
