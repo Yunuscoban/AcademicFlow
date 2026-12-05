@@ -31,7 +31,10 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: "3000"
-      LOCAL_HTTP: "true"
+      LOCAL_HTTP: ${LOCAL_HTTP:-true}
+      APP_PORT: ${APP_PORT:-8080}
+      APP_ORIGINS: ${APP_ORIGINS:-}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: ${DB_NAME:-academicflow}

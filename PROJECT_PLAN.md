@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **5 Aralık 2026**. Aşama **çalışan uygulama temeli**.
+Son güncelleme **5 Aralık 2026**. Aşama **backend kimlik doğrulama ve yetkilendirme**.
 
 ## 1. Hedef ve iş akışları
 
@@ -49,7 +49,7 @@ Onaylı görüşme, danışman ve öğrenci için saat aralığını ayırır. Y
 
 Yerel geliştirmede Vite `/api` isteklerini Express'e iletir. Compose çalıştırmasında Express derlenmiş React dosyalarını ve API'yi aynı adresten sunar. SPA geri dönüşü tarayıcı sayfalarına uygulanır. Bilinmeyen `/api` istekleri JSON 404 alır.
 
-Windows geliştirme ve Docker ortamında Node.js 26 LTS kullanılır. Backend Express 5, Sequelize 6 ve `mysql2` ile MySQL 8.4 LTS'ye bağlanır. Sequelize CLI migration dosyaları ve backend CommonJS, Vite kodu ES modülleri kullanır. React, Vite, Tailwind, backend ve test bağımlılıklarının kesin sürümleri npm kilit dosyalarındadır. Bcrypt uyumluluğu kayıt ve giriş aşamasında doğrulanacak. [Node.js sürümleri](https://nodejs.org/en/about/previous-releases) · [Express sürüm desteği](https://expressjs.com/en/support/) · [Sequelize sürüm desteği](https://sequelize.org/releases/) · [Sequelize migration rehberi](https://sequelize.org/docs/v6/other-topics/migrations/) · [Vite gereksinimleri](https://vite.dev/guide/) · [MySQL 8.4 referans kılavuzu](https://dev.mysql.com/doc/refman/8.4/en/)
+Windows geliştirme ve Docker ortamında Node.js 26 LTS kullanılır. Backend Express 5, Sequelize 6 ve `mysql2` ile MySQL 8.4 LTS'ye bağlanır. Sequelize CLI migration dosyaları ve backend CommonJS, Vite kodu ES modülleri kullanır. React, Vite, Tailwind, backend ve test bağımlılıklarının kesin sürümleri npm kilit dosyalarındadır. Bcrypt 6 ile parola hashleme Windows ve Linux konteynerinde doğrulandı. [Node.js sürümleri](https://nodejs.org/en/about/previous-releases) · [Express sürüm desteği](https://expressjs.com/en/support/) · [Sequelize sürüm desteği](https://sequelize.org/releases/) · [Sequelize migration rehberi](https://sequelize.org/docs/v6/other-topics/migrations/) · [Vite gereksinimleri](https://vite.dev/guide/) · [MySQL 8.4 referans kılavuzu](https://dev.mysql.com/doc/refman/8.4/en/)
 
 ## 3. Veri modeli ve ERD
 
@@ -147,16 +147,16 @@ Akademik iş akışına uygun özgün renk, tipografi ve bileşenler kullanılı
 | Değerlendirme | Doğrulanabilir kabul kriteri | Durum |
 |---|---|---|
 | Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Başlangıç ekranı derlendi ve Chrome'da 360, 768 ve 1440 pikselde doğrulandı. Akademik ekranlar planlandı. |
-| REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | `GET /api/health` ve bilinmeyen API yolunda JSON 404 doğrulandı. Diğer uçlar planlandı. |
+| REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Sağlık ucu ve dört kimlik doğrulama ucu çalışıyor. Proje ve görüşme uçları planlandı. |
 | Veritabanı ve ilişkiler (15) | Temiz MySQL şemasında migration ile en az 3 ilişkili tablo oluşur. FK ihlali ve yinelenen e-posta veri tabanında reddedilir. Projenin öğrenci, danışman, görüşme ve geri bildirim ilişkileri geçerli kayıtlarla doğrulanır. | İlk `users` migration'ı MySQL'e uygulandı. E-posta unique indeksi ve rol alanı doğrulandı. İlişkili tablolar planlandı. |
-| Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Planlandı |
-| Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Helmet, gizlisiz ortam örneği ve Git/Docker hariç tutma kuralları hazır. Yetkilendirme ve girdi güvenliği planlandı. |
-| Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Temiz kurulumda iki servis sağlıklı ve migration uygulandı. Oturum senaryosu kayıt ve giriş aşamasında sınanacak. |
-| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | Dört başlangıç testi geçti. Akademik test kapsamı tamamlanacak. |
-| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Git kuralları, iki başlangıç commit'i ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
+| Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu ve rol denetimi doğrulandı. Proje ve görüşme kaynak sahipliği sonraki aşamada. |
+| Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Kimlik API'sinde girdi, Origin, giriş denemesi sınırı ve çerez bayrakları doğrulandı. Kalan ekran ve teslim denetimleri planlandı. |
+| Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde gerçek MySQL ile kayıt, giriş ve oturum doğrulandı. Tarayıcı giriş ekranı henüz geliştirilmedi. |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | Dördü sağlık ucu için olmak üzere 35 test geçti. Proje, ilişki ve görüşme testleri planlandı. |
+| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Üç commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
 | README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Kurulum, çalışma, test ve yapay zekâ kullanımı belgelendi. Uygulama ekran görüntüleri ve teslim denetimi planlandı. |
 
-Başlangıç sağlık testleri bağlantı taklidi kullanır. Veritabanı gerektiren Jest ve Supertest entegrasyon testleri ayrı bir MySQL test şeması kullanacak. Test başlangıcı test ortamını ve şema adını doğrular. Çakışma testi, bir ortak katılımcıya ait iki talebi farklı HTTP isteklerinden aynı anda onaylamaya çalışır. Birinin 200, diğerinin 409 aldığı ve veride tek onay kaldığı kontrol edilir. Bitişik saatler ve ortak katılımcısı olmayan görüşmeler de sınanır.
+Sağlık ve kimlik doğrulama Jest/Supertest testleri bağlantı ve model taklidi kullanır. Gerçek kimlik doğrulama testi ayrı Compose projesindeki MySQL test şemasına bağlanır. Test başlangıcı test ortamını ve şema adını doğrular. Planlanan görüşme çakışma testi, ortak katılımcısı olan iki talebi farklı HTTP isteklerinden aynı anda onaylamaya çalışır. Birinin 200, diğerinin 409 aldığı ve veride tek onay kaldığı kontrol edilir. Bitişik saatler ve ortak katılımcısı olmayan görüşmeler de sınanır.
 
 ## 9. Geliştirme ve teslim takvimi
 
@@ -181,12 +181,13 @@ Teslim adı `OgrenciNo_AdSoyad_BMB315.zip`. Paket, kaynak kodu, çalışır `.gi
 |---|---|
 | Hafta hesabı veya ADYS tarihi belirsiz. | Ders duyurusunu ve hafta yorumunu erken teyit et. Dört haftaya gerçek çalışma yay ve commit tarihlerini koru. |
 | Windows'ta `npm.ps1` yerel çalıştırma ilkesiyle engellenebiliyor. | Sistem ayarlarını koruyarak PowerShell'de `npm.cmd` kullan. Derlemeyi Windows ve Linux konteynerinde doğrula. |
-| Yeni Node LTS ile yerel modül veya imaj uyumsuzluğu. | `mysql2` bağlantısı ve Vite derlemesi Node.js 26.14.0 ile doğrulandı. Bcrypt kurulumu kimlik doğrulama aşamasında doğrulanacak. |
-| Backend bağımlılık ağacında orta düzey npm denetim bulguları. | Sequelize, CLI ve Jest'in dolaylı bağımlılıklarında uyumlu güncellemeleri izle. |
+| Yeni Node LTS ile yerel modül veya imaj uyumsuzluğu. | `mysql2` bağlantısı, Vite derlemesi ve bcrypt hashleme Node.js 26.14.0 ile doğrulandı. |
+| Üretim bağımlılıklarında yedi orta düzey npm denetim bulgusu. | Görev 003 audit sonucu aynı yedi Sequelize ve Sequelize CLI zinciri bulgusunu döndürdü. Uyumlu üst paket sürümlerini izle. |
+| Açık bir MySQL bağlantısında sorgunun yanıtsız kalması. | Bağlantı ve havuz bekleme sınırları mevcut. Sağlık sorgusunun yürütme süresi sınırı ayrı takip konusu. |
 | Paralel görüşme onayları veya proje kapatma işlemi takvim bütünlüğünü bozabilir. | Gerçek MySQL üzerinde ortak satır kilitleri ve eşzamanlılık testleri uygula. |
 | Oturum çerezi yerel HTTP ve HTTPS ortamlarında farklı davranır. | Yerel Compose ve HTTPS ayarlarını açıkça ayır. Origin, çerez bayrakları ve çıkışı iki yapılandırmada doğrula. |
 | Teslim arşivi eksik veya gizli dosya içeriyor olabilir. | Arşivi ayrı bir klasöre açarak `.git`, geçmiş, kaynak dosyaları, gizli bilgiler ve README kurulum adımlarını kontrol et. |
 
 **Görev 002.** Windows ve Docker'da Vite derlemesi tamamlandı. Compose'ta Express çalıştı, gerçek MySQL bağlantısı kuruldu ve ilk migration kaydedildi. Migration tekrarında şemanın güncel olduğu doğrulandı. MySQL durdurulduğunda sağlık ucu 503, yeniden başladığında 200 döndürdü ve migration kaydı korundu. Chrome, Compose adresinden ve Vite geliştirme sunucusundan gerçek sağlık yanıtını aldı. Dört Jest/Supertest testi geçti.
 
-Bir sonraki aşama öğrenci kaydı, giriş, operatör komutu, oturum bağlamı ve korumalı rotalardır.
+**Görev 003.** Kullanıcı modeli, öğrenci kaydı, danışman oluşturma komutu ve JWT tabanlı oturum API'si tamamlandı. Ayrı MySQL test şemasında eşzamanlı e-posta tekrarının reddi, parola hash'i, gizli parola girişi, iki rolün oturumu ve çıkış doğrulandı. Giriş ve kayıt ekranları ile frontend oturum bağlamı ve korumalı rotalar sonraki aşamadadır.

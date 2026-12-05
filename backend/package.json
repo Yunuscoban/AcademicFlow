@@ -11,11 +11,17 @@
     "dev": "node --watch src/server.js",
     "db:migrate": "sequelize-cli db:migrate --env runtime",
     "db:migrate:status": "sequelize-cli db:migrate:status --env runtime",
-    "test": "jest --runInBand"
+    "advisor:create": "node src/scripts/create-advisor.js",
+    "test": "jest --runInBand",
+    "test:mysql": "node test/auth.mysql.cjs"
   },
   "dependencies": {
+    "bcrypt": "6.0.0",
+    "cookie": "1.1.1",
     "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
     "helmet": "8.3.0",
+    "jsonwebtoken": "9.0.3",
     "mysql2": "3.26.1",
     "sequelize": "6.37.8",
     "sequelize-cli": "6.6.5"

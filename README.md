@@ -4,22 +4,20 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Çalışan uygulama temeli.** Başlangıç ekranı API ve MySQL bağlantı durumunu `/api/health` üzerinden gösterir. İlk migration `users` tablosunu oluşturur. Kayıt, giriş, proje ve görüşme akışları sonraki aşamalardadır. Teknik tasarım ve kabul kriterileri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Backend kimlik doğrulaması hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenci kaydı, ortak giriş ve çıkış REST API üzerinden çalışır. Giriş ve kayıt ekranları, proje ve görüşme akışları sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
 | Katman | Teknolojiler |
 |---|---|
 | Ön yüz | React, React Router, React Context, Vite, Tailwind CSS |
-| API | Node.js 26 LTS, Express, Helmet |
+| API | Node.js 26 LTS, Express, Helmet, JWT, bcrypt |
 | Veri | MySQL 8.4 LTS, Sequelize, Sequelize CLI migration dosyaları |
 | Çalıştırma ve test | Docker Compose, Jest, Supertest |
 
-Kimlik doğrulama aşamasında JWT ve bcrypt kullanılacak.
-
 ## Docker Compose ile çalıştırma
 
-Docker Desktop açıkken, proje kökünde ilk kez kurulum yapıyorsan `.env.example` dosyasını `.env` olarak kopyala. `DB_PASSWORD` ve `DB_ROOT_PASSWORD` için birbirinden farklı yerel parolalar belirle. Yerel `.env` Git tarafından yok sayılır.
+Docker Desktop açıkken, proje kökünde ilk kez kurulum yapıyorsan `.env.example` dosyasını `.env` olarak kopyala. `DB_PASSWORD` ve `DB_ROOT_PASSWORD` için farklı yerel parolalar belirle. `JWT_SECRET` için kriptografik olarak rastgele en az 32 baytlık bir anahtar kullan. 32 rastgele baytı 64 onaltılık karakter olarak saklayabilirsin. Mevcut kurulumda `.env` dosyasına yalnız eksik anahtarı ekle ve MySQL değerlerini koru. Yerel `.env` Git tarafından yok sayılır.
 
 ```powershell
 if (-not (Test-Path -LiteralPath .env)) {
@@ -62,17 +60,44 @@ npm.cmd ci --prefix backend --cache .npm
 npm.cmd test --prefix backend
 ```
 
-Jest ve Supertest başlangıç testleri HTTP 200, 503, bağlantının toparlanması ve bilinmeyen API yolunda 404 yanıtını denetler. Bu testler kontrollü bağlantı taklidi kullanır. Gerçek MySQL bağlantısını Compose içindeki sağlık ucu doğrular.
+Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlarını doğrular. Gerçek MySQL ve Compose API kontrolü için Docker Desktop açıkken çalıştır.
 
-## Örnek kullanım
+```powershell
+npm.cmd run test:mysql --prefix backend
+```
+
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Öğrenci kaydını, eşzamanlı e-posta tekrarını, danışman komutunu ve her iki rolün girişini sınar. Çıkışta yalnız oluşturduğu test projesini ve test volume'unu temizler.
+
+## Kimlik doğrulama API'si
+
+| Metot ve yol | Kullanım | Başarı |
+|---|---|---|
+| `POST /api/auth/register` | JSON gövdesi `fullName`, `email` ve `password` alanlarını alır. Öğrenci hesabı açar. | 201 |
+| `POST /api/auth/login` | JSON gövdesi `email` ve `password` alanlarını alır. Oturum çerezini ayarlar. | 200 |
+| `GET /api/auth/me` | Oturum çerezini alır ve kullanıcının güncel kimliğini ve rolünü döndürür. | 200 |
+| `POST /api/auth/logout` | Oturum çerezini siler. Tekrarlanabilir. | 204 |
+
+Kayıt parolası en az 12 karakter ve en fazla 72 UTF-8 baytı olmalıdır. Tarayıcı çerezi `HttpOnly`, `SameSite=Lax` ve HTTPS modunda `Secure` olarak alır. JWT yaklaşık 30 dakika geçerlidir. Çıkış tarayıcıdaki çerezi kaldırır. Daha önce kopyalanmış bir token süresi dolana kadar geçerli kalır.
+
+Üç POST isteğinde izin verilen adresi belirten `Origin` başlığı gerekir. Eksik, `null` veya eşleşmeyen Origin **403** alır. Varsayılan adresler `http://127.0.0.1:8080` (veya yapılandırılmış `APP_PORT`) ve `http://127.0.0.1:5173` olur. `APP_ORIGINS`, bu varsayılanları virgülle ayrılmış tam adreslerle değiştirebilir. Yerel HTTP modu loopback adresleri kabul eder. HTTPS dağıtımında `LOCAL_HTTP=false` ve açıkça tanımlanmış HTTPS kaynakları kullanılır.
+
+Hız sınırları tek sunucu sürecinde tutulur. Kayıt IP başına saatte 10 isteğe, başarısız giriş 15 dakikada IP başına 30 ve IP ile e-posta birleşimi başına 5 denemeye izin verir. Sınır aşıldığında **429** ve `Retry-After` döner. Express istemci IP'si için proxy başlıklarına güvenmez.
+
+### Danışman hesabı
+
+Compose çalışırken yerel erişimi olan operatör aşağıdaki komutu etkileşimli terminalde çalıştırır. Komut adı, e-postayı ve ekranda gösterilmeyen parolayı sorar.
+
+```powershell
+docker compose exec app npm run advisor:create
+```
 
 | Rol | Örnek e-posta | Hesap oluşturma |
 |---|---|---|
-| Öğrenci | `ogrenci@example.test` | Uygulamanın kayıt ekranı |
-| Danışman | `danisman@example.test` | Belgelenmiş operatör komutu |
+| Öğrenci | `ogrenci@example.test` | Öğrenci kayıt API'si |
+| Danışman | `danisman@example.test` | Operatör komutu |
 
-Bu adresler sonraki aşama için örnektir. Hesap özelliği hazır olduğunda örnek hesapların parolaları yerel kurulumda belirlenecek. Teslim için çalışan uygulamadan alınmış 3–5 ekran görüntüsü burada yayımlanacak.
+Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. Teslim için çalışan uygulamadan alınmış 3–5 ekran görüntüsü burada yayımlanacak.
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik planın hazırlanmasında, frontend ve backend temelinin yazılmasında, Docker yapılandırması ve başlangıç testlerinde kullanıldı. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik planın hazırlanmasında, uygulama temelinin yazılmasında ve backend kimlik doğrulama, Docker ve test çalışmalarında kullanıldı. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.

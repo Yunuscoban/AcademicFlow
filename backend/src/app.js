@@ -1,19 +1,21 @@
 const { extname, join } = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
+const { errorHandler } = require('./middleware/error-handler');
 const { createApiRouter } = require('./routes/api.routes');
 
-function createApp({ database, frontendDirectory, localHttp = false }) {
+function createApp({ database, frontendDirectory, localHttp = false, auth }) {
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
   app.use(helmet({
     strictTransportSecurity: localHttp ? false : undefined,
     contentSecurityPolicy: {
       directives: { upgradeInsecureRequests: localHttp ? null : [] },
     },
   }));
-  app.use('/api', createApiRouter(database));
+  app.use('/api', createApiRouter(database, auth, localHttp));
 
   if (frontendDirectory) {
     app.use(express.static(frontendDirectory));
@@ -32,15 +34,7 @@ function createApp({ database, frontendDirectory, localHttp = false }) {
     });
   });
 
-  app.use((error, _request, response, next) => {
-    if (response.headersSent) {
-      return next(error);
-    }
-
-    return response.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: 'Bir sunucu hatası oluştu.' },
-    });
-  });
+  app.use(errorHandler);
 
   return app;
 }
