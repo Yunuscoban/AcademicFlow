@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-canvas: #f4f7f3;
+  --color-ink: #152a24;
+  --color-muted: #42594f;
+  --color-line: #dbe4dd;
+  --color-accent: #17614c;
+}
+
+@layer base {
+  body {
+    @apply min-h-screen bg-canvas font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid #28785d;
+    outline-offset: 4px;
+  }
+}
+
+.brand-mark {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.65rem;
+  background:
+    linear-gradient(transparent 44%, #a4e2bb 44% 56%, transparent 56%) center / 50% 100% no-repeat,
+    linear-gradient(90deg, transparent 44%, #a4e2bb 44% 56%, transparent 56%) center / 100% 50% no-repeat,
+    #174a3c;
+}
+
+.intro {
+  background: radial-gradient(ellipse at top right, #2e7258, transparent 65%), #163b31;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 1;
+  top: 0.75rem;
+  left: 0.75rem;
+  transform: translateY(-200%);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: white;
+  color: var(--color-accent);
+}
+
+.skip-link:focus {
+  transform: none;
+}

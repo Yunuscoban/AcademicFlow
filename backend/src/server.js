@@ -1,0 +1,53 @@
+const { existsSync } = require('node:fs');
+const { resolve, join } = require('node:path');
+const { createApp } = require('./app');
+const { createDatabase } = require('./config/database');
+
+function start() {
+  const database = createDatabase();
+  const port = Number(process.env.PORT ?? 3000);
+  const host = process.env.HOST ?? '127.0.0.1';
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  }
+
+  const frontendDirectory = resolve(__dirname, '../../frontend/dist');
+  const app = createApp({
+    database,
+    frontendDirectory: existsSync(join(frontendDirectory, 'index.html'))
+      ? frontendDirectory
+      : undefined,
+    localHttp: process.env.LOCAL_HTTP === 'true' || process.env.NODE_ENV !== 'production',
+  });
+
+  const server = app.listen(port, host, () => {
+    console.info(`AcademicFlow API listening on ${host}:${port}.`);
+  });
+
+  server.on('error', (error) => {
+    console.error(`API listener failed (${error.code ?? 'UNKNOWN'}).`);
+    process.exitCode = 1;
+  });
+
+  function stop() {
+    server.close(async () => {
+      try {
+        await database.close();
+      } catch {
+        console.error('Could not close the database connection.');
+        process.exitCode = 1;
+      }
+    });
+  }
+
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
+
+try {
+  start();
+} catch (error) {
+  console.error(`Application startup failed: ${error.message}`);
+  process.exitCode = 1;
+}
