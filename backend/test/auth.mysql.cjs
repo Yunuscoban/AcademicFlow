@@ -117,6 +117,12 @@ async function verifyMySqlAuth() {
     const student = {
       fullName: 'Örnek Öğrenci', email: 'student@example.test', password: randomSecret(),
     };
+    for (const newline of ['\r', '\n']) {
+      const invalid = await api('POST', 'auth/register', { body: { ...student, password: student.password + newline } });
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).error.code, 'VALIDATION_ERROR');
+    }
+
     const registrations = await Promise.all([
       api('POST', 'auth/register', { body: student }),
       api('POST', 'auth/register', { body: { ...student, email: ' STUDENT@EXAMPLE.TEST ' } }),

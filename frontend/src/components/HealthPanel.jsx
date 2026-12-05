@@ -33,7 +33,7 @@ export default function HealthPanel() {
   const { api, database } = statusLabels[status];
 
   return (
-    <section aria-labelledby="health-title" className="rounded-3xl border border-line bg-white p-6 sm:p-8">
+    <section aria-labelledby="health-title" className="surface p-6 sm:p-8">
       <h2 id="health-title" className="text-2xl font-semibold tracking-tight">Sistem durumu</h2>
       <dl aria-live="polite" className="mt-4 divide-y divide-line border-y border-line">
         <StatusRow service="API" status={api} />
@@ -43,7 +43,7 @@ export default function HealthPanel() {
         type="button"
         onClick={refresh}
         disabled={status === 'loading'}
-        className="mt-5 min-h-11 rounded-lg border border-line px-4 py-2 font-medium text-accent hover:border-accent hover:bg-canvas disabled:cursor-wait disabled:opacity-60"
+        className="button button-secondary mt-5"
       >
         Yenile
       </button>

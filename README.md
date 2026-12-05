@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Backend kimlik doğrulaması hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenci kaydı, ortak giriş ve çıkış REST API üzerinden çalışır. Giriş ve kayıt ekranları, proje ve görüşme akışları sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı ve rol panelleri hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje ve görüşme yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -13,7 +13,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 | Ön yüz | React, React Router, React Context, Vite, Tailwind CSS |
 | API | Node.js 26 LTS, Express, Helmet, JWT, bcrypt |
 | Veri | MySQL 8.4 LTS, Sequelize, Sequelize CLI migration dosyaları |
-| Çalıştırma ve test | Docker Compose, Jest, Supertest |
+| Çalıştırma ve test | Docker Compose, Jest, Supertest, Node.js test çalıştırıcısı, Playwright Core |
 
 ## Docker Compose ile çalıştırma
 
@@ -56,6 +56,7 @@ Vite adresi **http://127.0.0.1:5173**. Ön yüz derlemesi ve başlangıç API te
 
 ```powershell
 npm.cmd run build --prefix frontend
+npm.cmd test --prefix frontend
 npm.cmd ci --prefix backend --cache .npm
 npm.cmd test --prefix backend
 ```
@@ -68,6 +69,26 @@ npm.cmd run test:mysql --prefix backend
 
 Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Öğrenci kaydını, eşzamanlı e-posta tekrarını, danışman komutunu ve her iki rolün girişini sınar. Çıkışta yalnız oluşturduğu test projesini ve test volume'unu temizler.
 
+Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
+
+```powershell
+npm.cmd run test:browser --prefix frontend
+```
+
+Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
+
+## Ekranlar
+
+| Rota | Kullanım |
+|---|---|
+| `/` | AcademicFlow başlangıç ekranı ve API/MySQL sağlık kontrolü. |
+| `/login` | Öğrenci ve danışman için ortak giriş. |
+| `/register` | Öğrenci kaydı. Kayıt tamamlandığında giriş ekranı açılır. |
+| `/dashboard` | Oturumdaki role göre ilgili panele yönlendirir. |
+| `/dashboard/student`, `/dashboard/advisor` | Korumalı öğrenci ve danışman panelleri. Hesap bilgileri, çıkış ve geliştirme aşamasındaki iş akışları için boş durum. |
+
+React Context başlangıçta ve girişten sonra `GET /api/auth/me` ile oturumu doğrular. Açık panel, pencere tekrar odaklandığında veya görünürken 60 saniyede bir yeniden doğrulanır. Geçici ağ veya sunucu hatasında bağlantı geri geldiğinde tek bir kontrol yapılır. Yanıt `401` ise geçerli bir oturum bulunmadığı gösterilir. `403` ayrı ele alınır. Çıkış, bekleyen oturum kontrolünü iptal eder ve başarı bildirimi yalnız API `204` yanıtı verdiğinde gösterilir. Tarayıcı yerel depolamasına parola veya token yazılmaz.
+
 ## Kimlik doğrulama API'si
 
 | Metot ve yol | Kullanım | Başarı |
@@ -77,7 +98,7 @@ Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_a
 | `GET /api/auth/me` | Oturum çerezini alır ve kullanıcının güncel kimliğini ve rolünü döndürür. | 200 |
 | `POST /api/auth/logout` | Oturum çerezini siler. Tekrarlanabilir. | 204 |
 
-Kayıt parolası en az 12 karakter ve en fazla 72 UTF-8 baytı olmalıdır. Tarayıcı çerezi `HttpOnly`, `SameSite=Lax` ve HTTPS modunda `Secure` olarak alır. JWT yaklaşık 30 dakika geçerlidir. Çıkış tarayıcıdaki çerezi kaldırır. Daha önce kopyalanmış bir token süresi dolana kadar geçerli kalır.
+Yeni öğrenci ve danışman parolaları en az 12 karakter ve en fazla 72 UTF-8 baytı olmalıdır. Örneğin “a” bir, “ş” iki bayt sayılır. Yeni parolalarda satır sonu karakterleri (CR veya LF) reddedilir. Bu kural hesap oluşturmada uygulanır. Tarayıcı çerezi `HttpOnly`, `SameSite=Lax` ve HTTPS modunda `Secure` olarak alır. JWT yaklaşık 30 dakika geçerlidir. Çıkış tarayıcıdaki çerezi kaldırır. Daha önce kopyalanmış bir token süresi dolana kadar geçerli kalır.
 
 Üç POST isteğinde izin verilen adresi belirten `Origin` başlığı gerekir. Eksik, `null` veya eşleşmeyen Origin **403** alır. Varsayılan adresler `http://127.0.0.1:8080` (veya yapılandırılmış `APP_PORT`) ve `http://127.0.0.1:5173` olur. `APP_ORIGINS`, bu varsayılanları virgülle ayrılmış tam adreslerle değiştirebilir. Yerel HTTP modu loopback adresleri kabul eder. HTTPS dağıtımında `LOCAL_HTTP=false` ve açıkça tanımlanmış HTTPS kaynakları kullanılır.
 
@@ -93,11 +114,11 @@ docker compose exec app npm run advisor:create
 
 | Rol | Örnek e-posta | Hesap oluşturma |
 |---|---|---|
-| Öğrenci | `ogrenci@example.test` | Öğrenci kayıt API'si |
+| Öğrenci | `ogrenci@example.test` | `/register` ekranı |
 | Danışman | `danisman@example.test` | Operatör komutu |
 
 Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. Teslim için çalışan uygulamadan alınmış 3–5 ekran görüntüsü burada yayımlanacak.
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik planın hazırlanmasında, uygulama temelinin yazılmasında ve backend kimlik doğrulama, Docker ve test çalışmalarında kullanıldı. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, Docker ve test çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.

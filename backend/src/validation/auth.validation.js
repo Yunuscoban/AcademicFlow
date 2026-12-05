@@ -27,7 +27,8 @@ function readCredentials(body, fields, minPasswordLength) {
 function readRegistration(body) {
   const credentials = readCredentials(body, ['fullName', 'email', 'password'], 12);
   const fullName = body.fullName.trim();
-  if (!fullName || !fullName.isWellFormed() || [...fullName].length > 120 || /\p{Cc}/u.test(fullName)) {
+  if (/[\r\n]/.test(credentials.password) || !fullName || !fullName.isWellFormed()
+    || [...fullName].length > 120 || /\p{Cc}/u.test(fullName)) {
     throw invalidInput();
   }
 

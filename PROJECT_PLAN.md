@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **5 Aralık 2026**. Aşama **backend kimlik doğrulama ve yetkilendirme**.
+Son güncelleme **6 Aralık 2026**. Aşama **kimlik doğrulama arayüzü ve frontend oturum yönetimi**.
 
 ## 1. Hedef ve iş akışları
 
@@ -116,22 +116,22 @@ Ana listede `q` ile başlık araması, `type` ve `status` ile birleştirilebilir
 
 | Ekran | Rota | Kullanıcı akışı |
 |---|---|---|
-| Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, başarılı girişte yetkiye uygun panel. |
-| Kişisel panel | `/dashboard` | API'den duruma göre proje sayıları ve yaklaşan onaylı görüşmeler. Danışmanda ayrıca atanmış öğrenci sayısı. |
+| Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, parola görünürlüğü ve başarılı girişte role uygun panel. Kayıt tamamlandığında giriş ekranı açılır. |
+| Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Başlangıç panelleri doğrulanmış kullanıcı adını, rolünü ve e-postasını gösterir. Proje sayıları, görüşmeler ve danışmanın öğrenci özeti ilgili API'ler hazırlandığında eklenecek. |
 | Proje listesi | `/projects` | Arama, durum ve tür filtreleri, sayfa kontrolleri, yeni proje bağlantısı. Filtreler adres çubuğuna yansır. |
 | Proje detayı | `/projects/:projectId` | Durum ve ilerleme, karar gerekçesi, geri bildirimler ve proje görüşmeleri. Yetkiye uygun işlem düğmeleri. |
 | Proje ekleme ve düzenleme | `/projects/new`, `/projects/:projectId/edit` | Öğrenci için danışman seçimi ve alan doğrulaması. Uygun projeyi silmede onay adımı. |
 | Danışman ve öğrenci dizinleri | `/advisors`, `/students` | Öğrencide danışman seçimine, danışmanda ilgili öğrencilerin projelerine erişim. |
 | Görüşmeler | `/meetings` | Geçmiş ve yaklaşan görüşmeler, duruma göre onay, ret, iptal ve sonuç işlemleri. |
 
-Oturum ilk açılışta `GET /api/auth/me` ile doğrulanır. React Router yetkiye göre ekranı açar ve süresi dolan oturumda giriş akışını gösterir. Metinler Türkçedir. Tekrarlanan arayüz metinleri ve durum etiketleri merkezi modüllerde tutulur. İkinci dil, temel gereksinimler tamamlandıktan sonra ele alınır.
+React Context oturumu ilk açılışta, girişten sonra ve doğrulanmış panel aktifken `GET /api/auth/me` üzerinden kontrol eder. Geçici ağ veya sunucu hatasında, bağlantı geri geldiğinde en fazla bir kontrol başlatılır. Çıkış bekleyen kontrolü iptal eder. React Router doğrulanmış role göre ekranı açar. `401` oturumun kaybı olarak işlenir. `403` ve bağlantı sorunları ayrı hata durumlarıdır. Korumalı API uçlarının yetki kararı sunucuda kalır. Metinler Türkçedir ve ikinci dil temel gereksinimler tamamlandıktan sonra ele alınır.
 
-Akademik iş akışına uygun özgün renk, tipografi ve bileşenler kullanılır. Semantik başlıklar, `main` ve `nav`, görünür klavye odağı, form hata bağlantıları ve okunabilir kontrast sağlanır. Ekranlar 360, 768 ve 1440 piksel genişlikte, klavye ile ve yükleniyor, boş, hata, başarı durumlarıyla sınanır.
+Mevcut AcademicFlow logosu ve tipografi korunur. Orman ve zümrüt yeşili, kırık beyaz zemin ve beyaz kartlar ortak tasarım değişkenleriyle uygulanır. Giriş ve kayıt görseli geniş ekranlarda görünür. Form etiketleri, alana bağlanan hatalar, klavye odağı ve semantik gezinme kullanılır. Giriş, kayıt ve iki panel Chrome'da 360, 768 ve 1440 pikselde sınandı.
 
 ## 6. Güvenlik
 
 - Açık kayıt yalnız öğrenci oluşturur. Gövdedeki `role` gibi tanımsız alanlar 400 ile reddedilir. Danışman, örneğin `docker compose exec app npm run advisor:create` ile çalıştırılacak operatör komutuyla açılır. Komut parolayı görüntülemeden okur, bcrypt ile hashler ve mevcut kullanıcıyı kendiliğinden değiştirmez.
-- Bcrypt maliyet faktörü için başlangıç değeri 12'dir. Parola girdi sınırı bcrypt'in 72 UTF-8 bayt sınırına uyar. Girişte geçersiz e-posta ve parola için aynı hata döndürülür. IP başına giriş denemesi sınırı, e-posta ile IP birleşimine göre ek sınır ve kayıt uç noktası için ayrı hız sınırı uygulanır. Proxy güveni dağıtım adresine göre açıkça yapılandırılır.
+- Bcrypt maliyet faktörü için başlangıç değeri 12'dir. Parola girdi sınırı bcrypt'in 72 UTF-8 bayt sınırına uyar. Yeni öğrenci ve danışman parolalarında CR ve LF reddedilir. Mevcut hesapların API giriş doğrulaması korunur. Girişte geçersiz e-posta ve parola için aynı hata döndürülür. IP başına giriş denemesi sınırı, e-posta ile IP birleşimine göre ek sınır ve kayıt uç noktası için ayrı hız sınırı uygulanır. Proxy güveni dağıtım adresine göre açıkça yapılandırılır.
 - JWT yaklaşık 30 dakika geçerlidir. İmza algoritması, veren ve hedef açıkça doğrulanır. Token kullanıcı kimliğini taşır. Rol ve kaynak kapsamı her korumalı istekte sunucudan kontrol edilir. Tarayıcı JWT'yi `HttpOnly`, `SameSite=Lax` ve HTTPS'te `Secure` çerezde taşır. API, veri değiştiren tarayıcı isteklerinde `Origin` başlığını yapılandırılmış uygulama adresiyle bire bir karşılaştırır. Çıkış çerezi siler. HTTPS dışında çerez ve Helmet ayarlarının gevşetilmesi yerel HTTP çalıştırmasıyla sınırlıdır.
 - Gövde, parametre ve sorgu şemaları izin verilen alanları, türleri ve boyut sınırlarını tanımlar. Veriler ORM üzerinden geçirilir ve sorgu metnine kullanıcı girdisi eklenmez. Ekranlar kullanıcı içeriğini React metni olarak gösterir. Helmet ve CSP kullanılır. API hata yanıtlarında seçili alanlar döner ve günlüklerde parola, çerez ve token tutulmaz. [Express güvenlik rehberi](https://expressjs.com/en/advanced/best-practice-security/)
 - JWT imza anahtarı ve veritabanı parolaları ortam değişkenlerinden alınır. Eksik gerekli yapılandırma başlangıçta anlaşılır hata ile durdurulur. Gizlisiz `.env.example` sürümlenir. Gerçek `.env` Git ve Docker derleme bağlamı dışında tutulur.
@@ -146,14 +146,14 @@ Akademik iş akışına uygun özgün renk, tipografi ve bileşenler kullanılı
 
 | Değerlendirme | Doğrulanabilir kabul kriteri | Durum |
 |---|---|---|
-| Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Başlangıç ekranı derlendi ve Chrome'da 360, 768 ve 1440 pikselde doğrulandı. Akademik ekranlar planlandı. |
+| Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Giriş, kayıt, iki rol paneli ve sağlık ekranı Chrome'da doğrulandı. Proje ekranları planlandı. |
 | REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Sağlık ucu ve dört kimlik doğrulama ucu çalışıyor. Proje ve görüşme uçları planlandı. |
 | Veritabanı ve ilişkiler (15) | Temiz MySQL şemasında migration ile en az 3 ilişkili tablo oluşur. FK ihlali ve yinelenen e-posta veri tabanında reddedilir. Projenin öğrenci, danışman, görüşme ve geri bildirim ilişkileri geçerli kayıtlarla doğrulanır. | İlk `users` migration'ı MySQL'e uygulandı. E-posta unique indeksi ve rol alanı doğrulandı. İlişkili tablolar planlandı. |
 | Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu ve rol denetimi doğrulandı. Proje ve görüşme kaynak sahipliği sonraki aşamada. |
 | Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Kimlik API'sinde girdi, Origin, giriş denemesi sınırı ve çerez bayrakları doğrulandı. Kalan ekran ve teslim denetimleri planlandı. |
-| Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde gerçek MySQL ile kayıt, giriş ve oturum doğrulandı. Tarayıcı giriş ekranı henüz geliştirilmedi. |
-| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | Dördü sağlık ucu için olmak üzere 35 test geçti. Proje, ilişki ve görüşme testleri planlandı. |
-| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Üç commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
+| Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde üretim frontend'i, gerçek MySQL, tarayıcı kaydı ve iki rolün girişi doğrulandı. |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | Mevcut testler korundu. Commit öncesi düzeltmelerle 39 backend Jest/Supertest ve 14 frontend Node.js testi geçti. Proje, ilişki ve görüşme testleri planlandı. |
+| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Dört commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
 | README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Kurulum, çalışma, test ve yapay zekâ kullanımı belgelendi. Uygulama ekran görüntüleri ve teslim denetimi planlandı. |
 
 Sağlık ve kimlik doğrulama Jest/Supertest testleri bağlantı ve model taklidi kullanır. Gerçek kimlik doğrulama testi ayrı Compose projesindeki MySQL test şemasına bağlanır. Test başlangıcı test ortamını ve şema adını doğrular. Planlanan görüşme çakışma testi, ortak katılımcısı olan iki talebi farklı HTTP isteklerinden aynı anda onaylamaya çalışır. Birinin 200, diğerinin 409 aldığı ve veride tek onay kaldığı kontrol edilir. Bitişik saatler ve ortak katılımcısı olmayan görüşmeler de sınanır.
@@ -186,8 +186,16 @@ Teslim adı `OgrenciNo_AdSoyad_BMB315.zip`. Paket, kaynak kodu, çalışır `.gi
 | Açık bir MySQL bağlantısında sorgunun yanıtsız kalması. | Bağlantı ve havuz bekleme sınırları mevcut. Sağlık sorgusunun yürütme süresi sınırı ayrı takip konusu. |
 | Paralel görüşme onayları veya proje kapatma işlemi takvim bütünlüğünü bozabilir. | Gerçek MySQL üzerinde ortak satır kilitleri ve eşzamanlılık testleri uygula. |
 | Oturum çerezi yerel HTTP ve HTTPS ortamlarında farklı davranır. | Yerel Compose ve HTTPS ayarlarını açıkça ayır. Origin, çerez bayrakları ve çıkışı iki yapılandırmada doğrula. |
+| Çıkış sonrası kopyalanmış JWT, süresi dolana kadar geçerli kalır. | Sunucu tarafı oturum iptali değerlendirmesi ayrı takip konusu. |
+| Açık kayıt e-posta sahipliğini doğrulamıyor. | E-posta doğrulaması ve danışman hesabı çakışması ayrı takip konusu. |
+| Ters proxy arkasında IP sınırı ortak sayaca dönüşebilir. | Dağıtım öncesi güvenilen proxy adreslerini ve paylaşılan sayaç ihtiyacını değerlendir. |
+| JWT anahtar yapılandırması uzunluğu denetler. | Yüksek entropili anahtar üretimi README'de belgelenir. Daha güçlü yapılandırma güvencesi ayrı takip konusu. |
 | Teslim arşivi eksik veya gizli dosya içeriyor olabilir. | Arşivi ayrı bir klasöre açarak `.git`, geçmiş, kaynak dosyaları, gizli bilgiler ve README kurulum adımlarını kontrol et. |
 
 **Görev 002.** Windows ve Docker'da Vite derlemesi tamamlandı. Compose'ta Express çalıştı, gerçek MySQL bağlantısı kuruldu ve ilk migration kaydedildi. Migration tekrarında şemanın güncel olduğu doğrulandı. MySQL durdurulduğunda sağlık ucu 503, yeniden başladığında 200 döndürdü ve migration kaydı korundu. Chrome, Compose adresinden ve Vite geliştirme sunucusundan gerçek sağlık yanıtını aldı. Dört Jest/Supertest testi geçti.
 
-**Görev 003.** Kullanıcı modeli, öğrenci kaydı, danışman oluşturma komutu ve JWT tabanlı oturum API'si tamamlandı. Ayrı MySQL test şemasında eşzamanlı e-posta tekrarının reddi, parola hash'i, gizli parola girişi, iki rolün oturumu ve çıkış doğrulandı. Giriş ve kayıt ekranları ile frontend oturum bağlamı ve korumalı rotalar sonraki aşamadadır.
+**Görev 003.** Kullanıcı modeli, öğrenci kaydı, danışman oluşturma komutu ve JWT tabanlı oturum API'si tamamlandı. Ayrı MySQL test şemasında eşzamanlı e-posta tekrarının reddi, parola hash'i, gizli parola girişi, iki rolün oturumu ve çıkış doğrulandı.
+
+**Görev 004.** Giriş, öğrenci kaydı, frontend oturum bağlamı, korumalı rol rotaları ve iki başlangıç paneli tamamlandı. Ayrı Compose projesinde Chrome ile gerçek kayıt, giriş, yenileme, yanlış role doğrudan erişim ve çıkış doğrulandı. Ağ hatası ve `429` arayüz senaryoları tarayıcıda kontrollü yanıtlarla sınandı. Proje ve görüşme iş akışları sonraki görevlerdedir.
+
+**Görev 004 commit öncesi.** Yerel parola formları POST kullanır. İstek iptali ve sekiz saniyelik zaman aşımı, `AbortSignal.any()` çağrısı olmadan çalışır ve istek bittiğinde temizlenir. Yeni parolalarda satır sonu reddedilir. Geçici oturum hatalarında bağlantı geri geldiğinde yeniden doğrulama yapılır. Kayıt ekranından ayrılma bekleyen isteği iptal eder ve eski yönlendirmeyi engeller.

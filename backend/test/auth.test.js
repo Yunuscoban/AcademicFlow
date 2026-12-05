@@ -96,6 +96,16 @@ describe('authentication API', () => {
     expect(result.body.error.code).toBe('INVALID_JSON');
   });
 
+  test.each([['CR', '\r'], ['LF', '\n'], ['CRLF', '\r\n']])(
+    'rejects %s in a new password before creating an account',
+    async (_label, newline) => {
+      const result = await request(app).post('/api/auth/register').set('Origin', origin)
+        .send({ ...registration, password: password + newline }).expect(400);
+      expect(result.body.error.code).toBe('VALIDATION_ERROR');
+      expect(User.create).not.toHaveBeenCalled();
+    },
+  );
+
   test('returns 409 for a conflicting normalized email', async () => {
     putAccount();
     const result = await request(app).post('/api/auth/register').set('Origin', origin)
@@ -130,6 +140,14 @@ describe('authentication API', () => {
       .send({ email: 'missing@example.test', password }).expect(401);
     expect(missing.body).toEqual(bad.body);
     expect(bad.headers['set-cookie']).toBeUndefined();
+  });
+
+  test('keeps the API login contract for a previously stored password containing a newline', async () => {
+    putAccount();
+    const legacyPassword = password + '\r\n';
+    records[0].passwordHash = await bcrypt.hash(legacyPassword, 12);
+    await request(app).post('/api/auth/login').set('Origin', origin)
+      .send({ email, password: legacyPassword }).expect(200);
   });
 
   test('denies an unauthenticated request to me', async () => {
