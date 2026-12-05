@@ -1,4 +1,4 @@
-# AkademiTrack geliştirme kuralları
+# AcademicFlow geliştirme kuralları
 
 - Her göreve Git durumunu ve [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasındaki ilgili kabul kriterlerini inceleyerek başla. Yalnız mevcut proje klasöründe ve istenen görev kapsamında çalış. Önemli mimari veya kapsam değişiklikleri için onay al. Sıradaki göreve açık talimatla geç.
 - React, React Router, React Context, Node.js, Express, MySQL, Sequelize ve Docker Compose zorunludur. Frontend ve backend ayrı klasörlerde bulunur. Kod, API ve dosya adları İngilizce, arayüzün varsayılan dili Türkçedir.

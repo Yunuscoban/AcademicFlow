@@ -1,10 +1,10 @@
-# AkademiTrack proje planı
+# AcademicFlow proje planı
 
 Son güncelleme **5 Aralık 2026**. Aşama **proje temeli ve teknik planlama**.
 
 ## 1. Hedef ve iş akışları
 
-AkademiTrack, BMB315 dersi için öğrenci ile danışman arasındaki tez ve bitirme projesi sürecini yönetir. Danışman seçimi proje üzerinden yapılır. Her projenin bir öğrencisi ve bir danışmanı vardır. Öğrencinin birden fazla projesi olabilir.
+AcademicFlow, BMB315 dersi için öğrenci ile danışman arasındaki tez ve bitirme projesi sürecini yönetir. Danışman seçimi proje üzerinden yapılır. Her projenin bir öğrencisi ve bir danışmanı vardır. Öğrencinin birden fazla projesi olabilir.
 
 | Rol | Yapabildikleri |
 |---|---|
