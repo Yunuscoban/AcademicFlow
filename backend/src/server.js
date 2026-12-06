@@ -3,6 +3,7 @@ const { resolve, join } = require('node:path');
 const { createApp } = require('./app');
 const { readAuthConfig } = require('./config/auth');
 const { createDatabase } = require('./config/database');
+const { defineProject } = require('./models/project');
 const { defineUser } = require('./models/user');
 
 function start() {
@@ -17,13 +18,15 @@ function start() {
   const frontendDirectory = resolve(__dirname, '../../frontend/dist');
   const localHttp = process.env.LOCAL_HTTP === 'true'
     || (process.env.LOCAL_HTTP === undefined && process.env.NODE_ENV !== 'production' && host === '127.0.0.1');
+  const User = defineUser(database);
+  defineProject(database, User);
   const app = createApp({
     database,
     frontendDirectory: existsSync(join(frontendDirectory, 'index.html'))
       ? frontendDirectory
       : undefined,
     localHttp,
-    auth: { User: defineUser(database), config: readAuthConfig(localHttp) },
+    auth: { User, config: readAuthConfig(localHttp) },
   });
 
   const server = app.listen(port, host, () => {

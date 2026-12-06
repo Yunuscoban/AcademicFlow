@@ -13,6 +13,7 @@ function runComposeTest() {
   const project = `academicflow-auth-check-${randomBytes(8).toString('hex')}`;
   const env = {
     ...process.env,
+    COMPOSE_DISABLE_ENV_FILE: '1',
     APP_PORT: '0',
     APP_ORIGINS: testOrigin,
     LOCAL_HTTP: 'true',
@@ -34,8 +35,24 @@ function runComposeTest() {
   }
 
   try {
-    if (!compose(['up', '-d', '--build', '--wait', '--wait-timeout', '180'])) {
+    if (!compose(['up', '-d', '--wait', '--wait-timeout', '180', 'db'])) {
+      throw new Error('Isolated MySQL test database failed to start.');
+    }
+
+    const projectTests = readFileSync(resolve(__dirname, 'projects.mysql.cjs'));
+    if (!compose([
+      'run', '--rm', '--build', '--no-deps', '-T', '-e', 'NODE_ENV=test',
+      'app', 'node', '-', 'migration-cycle',
+    ], projectTests)) {
+      throw new Error('MySQL project model or migration test failed.');
+    }
+
+    if (!compose(['up', '-d', '--wait', '--wait-timeout', '180', 'app'])) {
       throw new Error('Isolated Compose project failed to start.');
+    }
+
+    if (!compose(['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-', 'verify-upgrade'], projectTests)) {
+      throw new Error('MySQL project migration upgrade test failed.');
     }
 
     const verified = compose([

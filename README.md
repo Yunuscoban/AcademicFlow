@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı ve rol panelleri hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje ve görüşme yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı, rol panelleri ve proje veritabanı temeli hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje API'si, proje ekranları ve görüşme yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -43,6 +43,23 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTTP 503 döndürür. `docker compose stop` servisleri durdurur ve veriyi korur.
 
+### Mevcut veritabanını yükseltme
+
+`20261206000100-create-projects.js` tabloyu kurar. `20261206000200-enforce-project-integrity.js` mevcut tabloya rol ve alan kısıtlarını ekler. Daha önce ilk migration'ı uygulayan kurulumlar ikinci migration'ı başlangıçta uygular. Her iki ileri migration da kullanıcıları ve geçerli proje kayıtlarını korur.
+
+1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
+2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile iki proje migration'ının da `up` olduğunu ve `/api/health` yanıtını doğrula.
+3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
+
+Bütünlük migration'ının geri alınması proje ve kullanıcı kayıtlarını korur ve eski sütun kurallarını geri getirir. İlk proje migration'ının geri alınması `projects` tablosunu içindeki kayıtlarla birlikte kaldırır. Aşağıdaki MySQL testi geri alma senaryolarını geçici volume'da çalıştırır.
+
+### Proje yazım kuralları
+
+- Uygulama içi atamalarda proje servisini kullan. Yeniden atama mevcut proje satırını kilitler ve verilen kimliği kayıttaki diğer kimlikle birlikte doğrular. Servis iki kullanıcıyı artan kimlik sırasıyla paylaşımlı kilitler ve yazımı aynı transaction'da tamamlar. Gelecekteki CRUD işlemleri sahiplik ve durum geçişini de bu transaction'da denetlemelidir.
+- MySQL, sabit üretilen katılımcı rolleri ve `users(id, role)` hedefine bağlı iki bileşik yabancı anahtar ile doğrudan SQL, model ve toplu yazımlarda da rolleri denetler. Bir kullanıcının bağlı olduğu proje varken rol değişikliği reddedilir. Bu güvence InnoDB ve etkin yabancı anahtar denetimlerine bağlıdır. Kısıtları kapatan yönetim işlemleri bu güvenceyi kaldırır.
+- Tür ve durum kodları harfe ve sondaki boşluklara duyarlı `VARCHAR` alanlarıdır. Tür açıkça verilmelidir. Kesirli ilerleme, alanın model doğrulamasını çalıştıran Sequelize işlemlerinde reddedilir. Buna `Project.create`, doğrulama açıkken `save` ve `update` ile ilgili hook etkin olan `bulkCreate` dahildir. `Project.increment`, `progress` alanı için model doğrulamasını çalıştırmadan SQL aritmetiği uygular. Ham SQL ve model doğrulamasını atlayan yazımlarda MySQL, `TINYINT` değerini `CHECK` değerlendirmesinden önce yuvarlayabilir. Veritabanı saklanan ilerlemenin 0–100 aralığında olmasını denetler. Kesirli girdiyi reddetmek için yazımdan önce tam sayı doğrulaması gerekir.
+- Proje servisinin katılımcı yanıtları yalnız `id`, `fullName` ve `role` içerir. Gelecekteki REST uçları sabit alan listeleriyle serileştirmeli ve istemciden Sequelize `include`, `scope` veya `attributes` seçenekleri almamalıdır. `withPassword` kimlik doğrulama sorgularına ayrılmıştır.
+
 ## Yerel geliştirme ve test
 
 Yerel komutlar Node.js 26 LTS gerektirir. PowerShell'de `npm.cmd` kullan. Compose çalışırken Vite ön yüzü için ikinci bir terminalde aşağıdaki komutları çalıştır. Vite, `/api` isteklerini `.env` dosyasındaki `APP_PORT` üzerinden Express'e iletir.
@@ -67,7 +84,7 @@ Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlar
 npm.cmd run test:mysql --prefix backend
 ```
 
-Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Öğrenci kaydını, eşzamanlı e-posta tekrarını, danışman komutunu ve her iki rolün girişini sınar. Çıkışta yalnız oluşturduğu test projesini ve test volume'unu temizler.
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları temiz şemada başlatır, eski proje kayıtlarıyla ileri yükseltmeyi ve geri alma döngüsünü sınar. Yanlış rol atamaları, kullanıcı rolü değişikliği, eşzamanlı yazımlar, kısmi güncellemeler, alan kısıtları ve katılımcı yanıtları gerçek MySQL'de kontrol edilir. Compose başlarken iki test kullanıcısı korunarak migration'lar yeniden uygulanır. Ardından öğrenci kaydı, eşzamanlı e-posta tekrarı, danışman komutu ve her iki rolün girişi sınanır. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
 
 Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
 
@@ -82,7 +99,7 @@ Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
 
 - **Otomatik testler ve üretim derlemesi.** Her iki paketi kendi kilit dosyasından `npm ci` ile kurar, backend ve frontend testlerini çalıştırır, Vite üretim çıktısını derler. npm indirme önbelleği iki kilit dosyasına göre belirlenir.
-- **Docker Compose ve MySQL entegrasyonu.** Mevcut `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler ve gerçek MySQL üzerinde kimlik API'sini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
+- **Docker Compose ve MySQL entegrasyonu.** `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler, migration döngüsünü ve proje ilişkilerini denetler ve gerçek MySQL üzerinde kimlik API'sini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
 
 CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git ref'i için yeni bir çalışma tetiklendiğinde önceki çalışma iptal edilir. Sonuçlar ilk GitHub çalıştırmasından sonra deponun **Actions** sekmesinden izlenebilir. Chrome testi yukarıdaki yerel komutla çalıştırılır.
 
@@ -130,4 +147,4 @@ Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. 
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, proje veri modeli, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.

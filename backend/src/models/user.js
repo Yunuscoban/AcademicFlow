@@ -13,6 +13,7 @@ function defineUser(database) {
     defaultScope: { attributes: { exclude: ['passwordHash'] } },
     scopes: {
       withPassword: { attributes: ['id', 'fullName', 'email', 'passwordHash', 'role'] },
+      projectParticipant: { attributes: ['id', 'fullName', 'role'] },
     },
   });
 }
