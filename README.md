@@ -13,7 +13,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 | Ön yüz | React, React Router, React Context, Vite, Tailwind CSS |
 | API | Node.js 26 LTS, Express, Helmet, JWT, bcrypt |
 | Veri | MySQL 8.4 LTS, Sequelize, Sequelize CLI migration dosyaları |
-| Çalıştırma ve test | Docker Compose, Jest, Supertest, Node.js test çalıştırıcısı, Playwright Core |
+| Çalıştırma ve test | Docker Compose, GitHub Actions, Jest, Supertest, Node.js test çalıştırıcısı, Playwright Core |
 
 ## Docker Compose ile çalıştırma
 
@@ -77,6 +77,15 @@ npm.cmd run test:browser --prefix frontend
 
 Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
 
+## Sürekli entegrasyon
+
+[CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
+
+- **Otomatik testler ve üretim derlemesi.** Her iki paketi kendi kilit dosyasından `npm ci` ile kurar, backend ve frontend testlerini çalıştırır, Vite üretim çıktısını derler. npm indirme önbelleği iki kilit dosyasına göre belirlenir.
+- **Docker Compose ve MySQL entegrasyonu.** Mevcut `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler ve gerçek MySQL üzerinde kimlik API'sini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
+
+CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git ref'i için yeni bir çalışma tetiklendiğinde önceki çalışma iptal edilir. Sonuçlar ilk GitHub çalıştırmasından sonra deponun **Actions** sekmesinden izlenebilir. Chrome testi yukarıdaki yerel komutla çalıştırılır.
+
 ## Ekranlar
 
 | Rota | Kullanım |
@@ -121,4 +130,4 @@ Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. 
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, Docker ve test çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
