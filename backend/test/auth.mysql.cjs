@@ -60,6 +60,10 @@ function runComposeTest() {
     ], readFileSync(__filename));
 
     if (!verified) throw new Error('MySQL authentication smoke test failed.');
+    if (!compose(['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-'],
+      readFileSync(resolve(__dirname, 'project-api.mysql.cjs')))) {
+      throw new Error('MySQL project HTTP API tests failed.');
+    }
   } finally {
     // Only the randomly named project and its own test volume are targeted.
     if (!compose(['down', '--volumes'])) {

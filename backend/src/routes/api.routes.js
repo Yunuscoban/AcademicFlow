@@ -1,12 +1,14 @@
 const { Router } = require('express');
 const { createHealthHandler } = require('../controllers/health.controller');
 const { createAuthRouter } = require('./auth.routes');
+const { createProjectRouter } = require('./project.routes');
 
-function createApiRouter(database, auth, localHttp) {
+function createApiRouter(database, auth, localHttp, projects) {
   const router = Router();
 
   router.get('/health', createHealthHandler(database));
   if (auth) router.use('/auth', createAuthRouter(auth, localHttp));
+  if (auth && projects) router.use(createProjectRouter(projects, auth, localHttp));
 
   router.use((_request, response) => {
     response.status(404).json({

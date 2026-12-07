@@ -4,7 +4,7 @@ const helmet = require('helmet');
 const { errorHandler } = require('./middleware/error-handler');
 const { createApiRouter } = require('./routes/api.routes');
 
-function createApp({ database, frontendDirectory, localHttp = false, auth }) {
+function createApp({ database, frontendDirectory, localHttp = false, auth, projects }) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -15,7 +15,7 @@ function createApp({ database, frontendDirectory, localHttp = false, auth }) {
       directives: { upgradeInsecureRequests: localHttp ? null : [] },
     },
   }));
-  app.use('/api', createApiRouter(database, auth, localHttp));
+  app.use('/api', createApiRouter(database, auth, localHttp, projects));
 
   if (frontendDirectory) {
     app.use(express.static(frontendDirectory));

@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı, rol panelleri ve proje veritabanı temeli hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje API'si, proje ekranları ve görüşme yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı, rol panelleri ve proje yönetimi API'si hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje ekranları, görüşme ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -45,17 +45,19 @@ MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTT
 
 ### Mevcut veritabanını yükseltme
 
-`20261206000100-create-projects.js` tabloyu kurar. `20261206000200-enforce-project-integrity.js` mevcut tabloya rol ve alan kısıtlarını ekler. Daha önce ilk migration'ı uygulayan kurulumlar ikinci migration'ı başlangıçta uygular. Her iki ileri migration da kullanıcıları ve geçerli proje kayıtlarını korur.
+`20261206000100-create-projects.js` tabloyu kurar. `20261206000200-enforce-project-integrity.js` mevcut tabloya rol ve alan kısıtlarını ekler. `20261207000100-add-project-revision.js`, mevcut ve yeni projelerde başlangıç değeri `1` olan `revision` sütununu ekler. İleri migration'lar kullanıcıları ve geçerli proje kayıtlarını korur.
 
 1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
-2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile iki proje migration'ının da `up` olduğunu ve `/api/health` yanıtını doğrula.
+2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile üç proje migration'ının da `up` olduğunu ve `/api/health` yanıtını doğrula.
 3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
 
-Bütünlük migration'ının geri alınması proje ve kullanıcı kayıtlarını korur ve eski sütun kurallarını geri getirir. İlk proje migration'ının geri alınması `projects` tablosunu içindeki kayıtlarla birlikte kaldırır. Aşağıdaki MySQL testi geri alma senaryolarını geçici volume'da çalıştırır.
+Revizyon migration'ının geri alma yolu boş `projects` tablosu için kullanılabilir. Bu işlem, migration hesabında MySQL `LOCK TABLES` yetkisi gerektirir. Migration tabloyu aynı oturumda kilitler. Proje kaydı varsa sütunu kaldırmadan durur ve `SequelizeMeta` kaydı korunur. Bu koruma, daha önce kullanılmış bir revizyonun tekrar geçerli olmasını engeller.
+
+Canlı ve veri içeren kurulumlarda şema düzeltmelerini yeni bir ileri migration ile uygula. Bakım süresince proje yazımlarını durdur ve revizyon denetimini destekleyen uygulama sürümü hazır olduğunda yeniden aç. Bir dağıtım sorununda yedeği ve mevcut revizyonları koruyarak ileri düzeltmeye geç. Geri alma ve yeniden uygulama testleri ayrı, geçici MySQL volume'unda çalışır.
 
 ### Proje yazım kuralları
 
-- Uygulama içi atamalarda proje servisini kullan. Yeniden atama mevcut proje satırını kilitler ve verilen kimliği kayıttaki diğer kimlikle birlikte doğrular. Servis iki kullanıcıyı artan kimlik sırasıyla paylaşımlı kilitler ve yazımı aynı transaction'da tamamlar. Gelecekteki CRUD işlemleri sahiplik ve durum geçişini de bu transaction'da denetlemelidir.
+- Başvuru içeriğini ve atamaları proje servisi üzerinden yaz. Yeniden atama mevcut proje satırını kilitler ve verilen kimliği kayıttaki diğer kimlikle birlikte doğrular. Servis iki kullanıcıyı artan kimlik sırasıyla paylaşımlı kilitler ve yazımı aynı transaction'da tamamlar. API yazımlarında sahiplik ve durum geçişi aynı kilit altında denetlenir. Başvurunun revizyonunu servis yönetir.
 - MySQL, sabit üretilen katılımcı rolleri ve `users(id, role)` hedefine bağlı iki bileşik yabancı anahtar ile doğrudan SQL, model ve toplu yazımlarda da rolleri denetler. Bir kullanıcının bağlı olduğu proje varken rol değişikliği reddedilir. Bu güvence InnoDB ve etkin yabancı anahtar denetimlerine bağlıdır. Kısıtları kapatan yönetim işlemleri bu güvenceyi kaldırır.
 - Tür ve durum kodları harfe ve sondaki boşluklara duyarlı `VARCHAR` alanlarıdır. Tür açıkça verilmelidir. Kesirli ilerleme, alanın model doğrulamasını çalıştıran Sequelize işlemlerinde reddedilir. Buna `Project.create`, doğrulama açıkken `save` ve `update` ile ilgili hook etkin olan `bulkCreate` dahildir. `Project.increment`, `progress` alanı için model doğrulamasını çalıştırmadan SQL aritmetiği uygular. Ham SQL ve model doğrulamasını atlayan yazımlarda MySQL, `TINYINT` değerini `CHECK` değerlendirmesinden önce yuvarlayabilir. Veritabanı saklanan ilerlemenin 0–100 aralığında olmasını denetler. Kesirli girdiyi reddetmek için yazımdan önce tam sayı doğrulaması gerekir.
 - Proje servisinin katılımcı yanıtları yalnız `id`, `fullName` ve `role` içerir. Gelecekteki REST uçları sabit alan listeleriyle serileştirmeli ve istemciden Sequelize `include`, `scope` veya `attributes` seçenekleri almamalıdır. `withPassword` kimlik doğrulama sorgularına ayrılmıştır.
@@ -84,7 +86,7 @@ Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlar
 npm.cmd run test:mysql --prefix backend
 ```
 
-Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları temiz şemada başlatır, eski proje kayıtlarıyla ileri yükseltmeyi ve geri alma döngüsünü sınar. Yanlış rol atamaları, kullanıcı rolü değişikliği, eşzamanlı yazımlar, kısmi güncellemeler, alan kısıtları ve katılımcı yanıtları gerçek MySQL'de kontrol edilir. Compose başlarken iki test kullanıcısı korunarak migration'lar yeniden uygulanır. Ardından öğrenci kaydı, eşzamanlı e-posta tekrarı, danışman komutu ve her iki rolün girişi sınanır. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
 
 Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
 
@@ -99,7 +101,7 @@ Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
 
 - **Otomatik testler ve üretim derlemesi.** Her iki paketi kendi kilit dosyasından `npm ci` ile kurar, backend ve frontend testlerini çalıştırır, Vite üretim çıktısını derler. npm indirme önbelleği iki kilit dosyasına göre belirlenir.
-- **Docker Compose ve MySQL entegrasyonu.** `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler, migration döngüsünü ve proje ilişkilerini denetler ve gerçek MySQL üzerinde kimlik API'sini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
+- **Docker Compose ve MySQL entegrasyonu.** `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler ve gerçek MySQL üzerinde migration döngüsünü, kimlik ve proje API'lerini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
 
 CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git ref'i için yeni bir çalışma tetiklendiğinde önceki çalışma iptal edilir. Sonuçlar ilk GitHub çalıştırmasından sonra deponun **Actions** sekmesinden izlenebilir. Chrome testi yukarıdaki yerel komutla çalıştırılır.
 
@@ -145,6 +147,33 @@ docker compose exec app npm run advisor:create
 
 Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. Teslim için çalışan uygulamadan alınmış 3–5 ekran görüntüsü burada yayımlanacak.
 
+## Proje ve danışman API'si
+
+Bu uçlar geçerli oturum çerezi ister. Yazma istekleri izin verilen `Origin` başlığını, gövdeli istekler `application/json` kullanır. Bilinmeyen veya oturum kapsamı dışındaki proje kimliği `404`, rol ihlali `403`, geçersiz alan `400`, mevcut durumda yapılamayan işlem `409` döndürür.
+
+| Metot ve yol | Yetki ve kullanım | Başarı |
+|---|---|---|
+| `GET /api/advisors` | Öğrenci. Danışman dizininde `id` ve `fullName`. | 200 |
+| `GET /api/students` | Danışman. Kendi `active` ve `completed` projelerinden tekil öğrenci dizini. Alanlar `id` ve `fullName`. | 200 |
+| `GET /api/projects` | Öğrencinin kendi projeleri veya danışmana atanan projeler. `q`, `type`, `status`, `page`, `pageSize` kabul edilir. | 200 |
+| `POST /api/projects` | Öğrenci. `title`, `description`, `type`, `advisorId` zorunlu. Öğrenci kimliği oturumdan alınır. Sonuç `pending` ve `%0`, `Location` başlığı proje detayını gösterir. | 201 |
+| `GET /api/projects/:projectId` | Projeye atanmış öğrenci veya danışman. Yanıt başvurunun `revision` değerini içerir. | 200 |
+| `PATCH /api/projects/:projectId` | Öğrenci. Kendi `pending` veya `rejected` projesinin içerik alanlarını günceller. | 200 |
+| `DELETE /api/projects/:projectId` | Öğrenci. Kendi `pending` veya `rejected` projesini gövdesiz istekle siler. | 204 |
+| `PATCH /api/projects/:projectId/tracking` | Atanmış danışman. Karar verir, ilerlemeyi günceller veya projeyi tamamlar. | 200 |
+
+İçerik düzenlemesi `title`, `description` ve `type` alanlarından en az birini kabul eder. `pending` projede `advisorId` tek başına veya içerikle birlikte değişebilir. `rejected` projeyi yeniden göndermek için ayrı bir PATCH gövdesi kullanılır. `{"action":"resubmit","advisorId":2}` seçilen danışmana yönlendirir, durumu `pending` yapar ve önceki karar notunu temizler.
+
+Danışman takibinde `approve` bekleyen projeyi etkinleştirir ve isteğe bağlı `decisionNote` alır. `reject` bekleyen projeyi reddeder ve görünür içerikli `decisionNote` ister. Başlık ve açıklamada da görünür içerik aranır. Birleşik Unicode karakterleri ve emoji dizileri kullanılabilir. `update_progress` etkin projede 0–99 arası tam sayı `progress` alır. `complete` etkin projeyi `%100` ile tamamlar. Her eylem yalnız kendisine ait alanları kabul eder.
+
+Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değeri pozitif JSON tam sayısı olarak `expectedRevision` alanına yazılır. Onay için örnek gövde `{"action":"approve","expectedRevision":3}`. Ret aynı revizyon alanıyla birlikte `decisionNote` ister. Eksik veya geçersiz revizyon `400 VALIDATION_ERROR` döndürür. Başvuru değiştiyse yanıt `409 PROJECT_REVISION_CONFLICT` olur. Arayüz yeni detayı yükleyip danışmandan yeni karar almalıdır.
+
+`revision` sunucu tarafından belirlenir ve `1` ile başlar. İçerik veya katılımcı değişikliği revizyonu bir artırır. Yeniden gönderim, danışman aynı kalsa bile revizyonu bir artırır. Aynı içeriğin tekrar kaydı ve danışman takip işlemleri revizyonu artırmaz.
+
+DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdeyi en fazla 64 KiB ile denetler. Bu sınırı aşan gövde `413 BODY_TOO_LARGE`, sınır içindeki boş olmayan gövde `400 UNEXPECTED_BODY` döndürür. Gzip ve diğer desteklenmeyen içerik kodlamalarına sahip gövdeler boyut kontrolünden önce `415 UNSUPPORTED_BODY` ile reddedilir. Sıkıştırılmış veri açılmaz. Gövdesiz istek `204` ile tamamlanır.
+
+Yalnız `GET /api/projects` sorgu parametresi kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, proje veri modeli, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, proje veri modeli ve API'si, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.

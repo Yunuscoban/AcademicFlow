@@ -9,17 +9,21 @@ const bodyErrors = {
   'request.size.invalid': new HttpError(400, 'INVALID_BODY', 'İstek gövdesinin boyutu geçersiz.'),
 };
 
+function publicErrorFor(error) {
+  if (error instanceof HttpError) return error;
+  if (error instanceof URIError && error.status === 400) {
+    return new HttpError(400, 'INVALID_PATH', 'İstek yolu geçersiz.');
+  }
+  if (Object.hasOwn(bodyErrors, error.type)) return bodyErrors[error.type];
+  return new HttpError(500, 'INTERNAL_ERROR', 'Bir sunucu hatası oluştu.');
+}
+
 function errorHandler(error, _request, response, next) {
   if (response.headersSent) {
     return next(error);
   }
 
-  const publicError = error instanceof HttpError
-    ? error
-    : Object.hasOwn(bodyErrors, error.type)
-      ? bodyErrors[error.type]
-      : new HttpError(500, 'INTERNAL_ERROR', 'Bir sunucu hatası oluştu.');
-
+  const publicError = publicErrorFor(error);
   return response.status(publicError.status).json({
     error: { code: publicError.code, message: publicError.message },
   });

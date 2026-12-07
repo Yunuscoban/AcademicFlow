@@ -1,4 +1,5 @@
 const { DataTypes } = require('sequelize');
+const { projectTypes, projectStatuses, textLimits, maxId, maxRevision, isProjectText } = require('../validation/project.validation');
 
 function validateInteger(value) {
   if (!Number.isInteger(value)) throw new Error('Expected an integer.');
@@ -16,9 +17,7 @@ function validateText(maxLength) {
   return {
     projectText(value) {
       if (value === null || value === undefined) return;
-      if (typeof value !== 'string'
-        || !/[^\p{White_Space}\uFEFF]/u.test(value)
-        || Array.from(value).length > maxLength) {
+      if (!isProjectText(value, maxLength)) {
         throw new Error(`Expected non-blank text of at most ${maxLength} characters.`);
       }
     },
@@ -26,26 +25,24 @@ function validateText(maxLength) {
 }
 
 function defineProject(database, User) {
-  const types = ['thesis', 'graduation_project'];
-  const statuses = ['pending', 'active', 'rejected', 'completed'];
   const participantId = {
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: false,
-    validate: { validateInteger, min: 1, max: 4294967295 },
+    validate: { validateInteger, min: 1, max: maxId },
   };
 
   const Project = database.define('Project', {
     id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
     studentId: { ...participantId },
     advisorId: { ...participantId },
-    title: { type: DataTypes.STRING(200), allowNull: false, validate: validateText(200) },
-    description: { type: DataTypes.TEXT, allowNull: false, validate: validateText(5000) },
-    type: { type: DataTypes.STRING(32), allowNull: false, validate: validateCode(types) },
+    title: { type: DataTypes.STRING(textLimits.title), allowNull: false, validate: validateText(textLimits.title) },
+    description: { type: DataTypes.TEXT, allowNull: false, validate: validateText(textLimits.description) },
+    type: { type: DataTypes.STRING(32), allowNull: false, validate: validateCode(projectTypes) },
     status: {
       type: DataTypes.STRING(32),
       allowNull: false,
       defaultValue: 'pending',
-      validate: validateCode(statuses),
+      validate: validateCode(projectStatuses),
     },
     progress: {
       type: DataTypes.TINYINT.UNSIGNED,
@@ -53,7 +50,15 @@ function defineProject(database, User) {
       defaultValue: 0,
       validate: { validateInteger, min: 0, max: 100 },
     },
-    decisionNote: { type: DataTypes.STRING(2000), allowNull: true, validate: validateText(2000) },
+    revision: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: false,
+      defaultValue: 1,
+      validate: { validateInteger, min: 1, max: maxRevision },
+    },
+    decisionNote: {
+      type: DataTypes.STRING(textLimits.decisionNote), allowNull: true, validate: validateText(textLimits.decisionNote),
+    },
   }, {
     tableName: 'projects',
     underscored: true,

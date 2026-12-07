@@ -7,6 +7,7 @@ const testDatabase = 'academicflow_auth_test';
 const usersMigration = '20261205000100-create-users.js';
 const projectsMigration = '20261206000100-create-projects.js';
 const integrityMigration = '20261206000200-enforce-project-integrity.js';
+const revisionMigration = '20261207000100-add-project-revision.js';
 const studentEmail = 'project-student@example.test';
 const advisorEmail = 'project-advisor@example.test';
 
@@ -19,12 +20,13 @@ function migrate(command, option, migration) {
   execFileSync(process.execPath, migrationArgs(command, option, migration), { stdio: 'inherit' });
 }
 
-async function assertMigrations(database, projectsApplied, integrityApplied = projectsApplied) {
+async function assertMigrations(database, projectsApplied, integrityApplied = projectsApplied, revisionApplied = false) {
   const [rows] = await database.query('SELECT name FROM SequelizeMeta');
   const names = rows.map(({ name }) => name);
   assert(names.includes(usersMigration));
   assert.equal(names.includes(projectsMigration), projectsApplied);
   assert.equal(names.includes(integrityMigration), integrityApplied);
+  assert.equal(names.includes(revisionMigration), revisionApplied);
 }
 
 const mysqlError = (errno) => (error) => error?.parent?.errno === errno;
@@ -35,7 +37,25 @@ async function verifyMigrationCycle(t, database, User, Project) {
   const service = createProjectService(Project, User);
 
   assert.deepEqual(await queryInterface.showAllTables(), []);
-  migrate('db:migrate', '--to', usersMigration);
+  await t.test('cycles revision up, down and up in a clean empty schema', async () => {
+    migrate('db:migrate', '--to', revisionMigration);
+    await assertMigrations(database, true, true, true);
+    assert.equal(await Project.count(), 0);
+    assert.equal(await User.count(), 0);
+
+    migrate('db:migrate:undo', '--name', revisionMigration);
+    await assertMigrations(database, true);
+    assert.equal((await queryInterface.describeTable('projects')).revision, undefined);
+
+    migrate('db:migrate', '--to', revisionMigration);
+    await assertMigrations(database, true, true, true);
+    assert.equal(Number((await queryInterface.describeTable('projects')).revision.defaultValue), 1);
+    assert.equal(await Project.count(), 0);
+
+    migrate('db:migrate:undo', '--name', revisionMigration);
+    migrate('db:migrate:undo', '--name', integrityMigration);
+    migrate('db:migrate:undo', '--name', projectsMigration);
+  });
   await assertMigrations(database, false);
   assert.equal(await User.count(), 0);
 
@@ -72,10 +92,38 @@ async function verifyMigrationCycle(t, database, User, Project) {
     migrate('db:migrate', '--to', integrityMigration);
     await assertMigrations(database, true);
     assert.equal(await Project.count(), 2);
-    assert.equal((await Project.findByPk(legacyId)).title, 'Existing project');
-    assert.equal((await Project.findByPk(badId)).advisorId, advisor.id);
+    assert.equal((await Project.findByPk(legacyId, { attributes: ['title'] })).title, 'Existing project');
+    assert.equal((await Project.findByPk(badId, { attributes: ['advisorId'] })).advisorId, advisor.id);
   });
   await assertMigrations(database, true);
+
+  await t.test('upgrades populated projects and refuses to remove their revision column or migration record', async () => {
+    const readProjects = () => database.query('SELECT id, student_id, advisor_id, title, description, type, status, progress, decision_note, created_at, updated_at FROM projects ORDER BY id');
+    const [projectsBefore] = await readProjects();
+    const usersBefore = await User.findAll({ order: [['id', 'ASC']], raw: true });
+    assert.equal(projectsBefore.length, 2);
+    assert.equal((await queryInterface.describeTable('projects')).revision, undefined);
+
+    migrate('db:migrate', '--to', revisionMigration);
+    await assertMigrations(database, true, true, true);
+    assert.equal(await Project.count({ where: { revision: 1 } }), projectsBefore.length);
+    await database.query('UPDATE projects SET revision = 4 WHERE id = ?', { replacements: [legacyId] });
+    assert.equal((await Project.findByPk(legacyId)).revision, 4);
+
+    const [projectsWithRevisions] = await database.query('SELECT * FROM projects ORDER BY id');
+    const [metadataBefore] = await database.query('SELECT name FROM SequelizeMeta ORDER BY name');
+    const [schemaBefore] = await database.query('SHOW CREATE TABLE projects');
+    const result = spawnSync(process.execPath, migrationArgs('db:migrate:undo', '--name', revisionMigration), { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Cannot remove project revisions while projects exist/);
+
+    await assertMigrations(database, true, true, true);
+    assert.deepEqual((await readProjects())[0], projectsBefore);
+    assert.deepEqual((await database.query('SELECT * FROM projects ORDER BY id'))[0], projectsWithRevisions);
+    assert.deepEqual((await database.query('SELECT name FROM SequelizeMeta ORDER BY name'))[0], metadataBefore);
+    assert.deepEqual((await database.query('SHOW CREATE TABLE projects'))[0], schemaBefore);
+    assert.deepEqual(await User.findAll({ order: [['id', 'ASC']], raw: true }), usersBefore);
+  });
 
   await t.test('creates a project with safe student and advisor projections', async () => {
     const project = await service.create({ ...input, status: 'completed', progress: 100, decisionNote: 'Ignored' });
@@ -177,6 +225,7 @@ async function verifyMigrationCycle(t, database, User, Project) {
     assert.equal(updated.student.id, student.id);
     assert.deepEqual(updated.advisor, { id: replacement.id, role: 'advisor', fullName: replacement.fullName });
     assert.equal(updated.progress, 24);
+    assert.equal(updated.revision, saved.revision + 1);
     await assert.rejects(Project.update({ advisorId: student.id }, { where, hooks: false, validate: false }), mysqlError(3819));
     assert.equal((await Project.findByPk(legacyId)).advisorId, replacement.id);
     assert.deepEqual(await Project.update({ advisorId: advisor.id }, { where }), [1]);
@@ -273,18 +322,21 @@ async function verifyMigrationCycle(t, database, User, Project) {
   await t.test('reverses and reapplies the integrity migration without losing projects or users', async () => {
     const projectCount = await Project.count();
     migrate('db:migrate:undo', '--name', integrityMigration);
-    await assertMigrations(database, true, false);
+    await assertMigrations(database, true, false, true);
     assert.equal((await queryInterface.describeTable('projects')).student_role, undefined);
     assert.equal(await Project.count(), projectCount);
     assert.equal(await User.count(), 2);
     migrate('db:migrate', '--to', integrityMigration);
-    await assertMigrations(database, true);
+    await assertMigrations(database, true, true, true);
     assert.equal(await Project.count(), projectCount);
     assert.equal((await Project.findByPk(legacyId)).progress, 24);
     assert.equal(await User.count(), 2);
   });
 
   await t.test('rolls back only the project migrations and preserves both users', async () => {
+    // These are fixtures in the isolated Compose schema. Down refuses while any project remains.
+    await Project.destroy({ where: {} });
+    migrate('db:migrate:undo', '--name', revisionMigration);
     migrate('db:migrate:undo', '--name', integrityMigration);
     migrate('db:migrate:undo', '--name', projectsMigration);
     assert(!(await queryInterface.showAllTables()).includes('projects'));
@@ -316,7 +368,7 @@ test('isolated MySQL project schema', async (t) => {
         await verifyMigrationCycle(t, database, User, Project);
         break;
       case 'verify-upgrade':
-        await assertMigrations(database, true);
+        await assertMigrations(database, true, true, true);
         assert.equal(await Project.count(), 0);
         assert.equal(await User.count({ where: { email: studentEmail, role: 'student' } }), 1);
         assert.equal(await User.count({ where: { email: advisorEmail, role: 'advisor' } }), 1);

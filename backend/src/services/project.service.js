@@ -1,4 +1,43 @@
+const { Op, QueryTypes, Transaction, col, fn, literal, where } = require('sequelize');
 const { HttpError } = require('../errors/http-error');
+const { maxRevision } = require('../validation/project.validation');
+
+const participantIncludes = [
+  { association: 'student', attributes: ['id', 'fullName', 'role'] },
+  { association: 'advisor', attributes: ['id', 'fullName', 'role'] },
+];
+const editableStatuses = ['pending', 'rejected'];
+const trackingStates = { approve: 'pending', reject: 'pending', update_progress: 'active', complete: 'active' };
+const submissionFields = ['title', 'description', 'type', 'studentId', 'advisorId'];
+
+function projectScope({ id, role }) {
+  return role === 'student' ? { studentId: id } : { advisorId: id };
+}
+
+function projectNotFound() {
+  return new HttpError(404, 'PROJECT_NOT_FOUND', 'Proje bulunamadı.');
+}
+
+function invalidParticipants() {
+  return new HttpError(400, 'INVALID_PROJECT_PARTICIPANTS', 'Geçerli bir öğrenci ve danışman seçilmelidir.');
+}
+
+function requireStatus(project, allowed) {
+  if (!allowed.includes(project.status)) {
+    throw new HttpError(409, 'INVALID_PROJECT_STATE', 'Projenin mevcut durumu bu işleme izin vermiyor.');
+  }
+}
+
+function advanceRevision(project) {
+  if (project.revision >= maxRevision) {
+    throw new HttpError(409, 'PROJECT_REVISION_LIMIT', 'Proje revizyon sınırına ulaştı.');
+  }
+  project.revision += 1;
+}
+
+function advanceChangedRevision(project) {
+  if (submissionFields.some((field) => project.changed(field))) advanceRevision(project);
+}
 
 function publicParticipant({ id, fullName, role }) {
   return { id, fullName, role };
@@ -14,6 +53,7 @@ function publicProject(project, student, advisor) {
     type: project.type,
     status: project.status,
     progress: project.progress,
+    revision: project.revision,
     decisionNote: project.decisionNote ?? null,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
@@ -23,10 +63,76 @@ function publicProject(project, student, advisor) {
 }
 
 function createProjectService(Project, User) {
+  const database = Project.sequelize;
   const Participant = User.scope('projectParticipant');
 
+  async function listAdvisors() {
+    return User.findAll({
+      where: { role: 'advisor' }, attributes: ['id', 'fullName'], order: [['fullName', 'ASC'], ['id', 'ASC']], raw: true,
+    });
+  }
+
+  async function listStudents(advisorId) {
+    return database.query(`
+      SELECT u.id, u.full_name AS fullName
+      FROM users AS u
+      WHERE u.role = 'student' AND EXISTS (
+        SELECT 1 FROM projects AS p
+        WHERE p.student_id = u.id AND p.advisor_id = $advisorId AND p.status IN ('active', 'completed')
+      )
+      ORDER BY u.full_name ASC, u.id ASC
+    `, { bind: { advisorId }, type: QueryTypes.SELECT });
+  }
+
+  function withParticipants(project) {
+    return publicProject(project, publicParticipant(project.student), publicParticipant(project.advisor));
+  }
+
+  async function list(actor, { q, type, status, page, pageSize }) {
+    const filters = projectScope(actor);
+    if (type) filters.type = type;
+    if (status) filters.status = status;
+    if (q) filters[Op.and] = where(fn('LOCATE', literal('$titleQuery'), col('Project.title')), { [Op.gt]: 0 });
+
+    const result = await database.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ },
+      (transaction) => Project.findAndCountAll({
+        where: filters,
+        include: participantIncludes,
+        bind: q ? { titleQuery: q } : undefined,
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        transaction,
+      }));
+
+    return { data: result.rows.map(withParticipants), meta: { page, pageSize, total: result.count } };
+  }
+
+  async function find(actor, id) {
+    const project = await Project.findOne({ where: { id, ...projectScope(actor) }, include: participantIncludes });
+    if (!project) throw projectNotFound();
+    return withParticipants(project);
+  }
+
+  function change(actor, id, applyChange) {
+    return database.transaction(async (transaction) => {
+      const project = await Project.findOne({
+        where: { id, ...projectScope(actor) }, transaction, lock: transaction.LOCK.UPDATE,
+      });
+      if (!project) throw projectNotFound();
+      return applyChange(project, transaction);
+    });
+  }
+
+  async function save(project, transaction) {
+    await project.save({ transaction });
+    await project.reload({ include: participantIncludes, transaction });
+    return withParticipants(project);
+  }
+
   async function saveWithParticipants(project, transaction) {
-    await project.validate();
+    const fields = project.isNewRecord ? undefined : project.changed() || [];
+    await project.validate({ fields });
     const rolesById = new Map([[project.studentId, 'student'], [project.advisorId, 'advisor']]);
     const participants = {};
     // Primary-key lookups acquire each shared lock in the same order across service writes.
@@ -34,7 +140,7 @@ function createProjectService(Project, User) {
       const role = rolesById.get(id);
       const user = await Participant.findByPk(id, { transaction, lock: transaction.LOCK.SHARE });
       if (user?.role !== role) {
-        throw new HttpError(400, 'INVALID_PROJECT_PARTICIPANTS', 'Geçerli bir öğrenci ve danışman seçilmelidir.');
+        throw invalidParticipants();
       }
       participants[role] = publicParticipant(user);
     }
@@ -42,26 +148,72 @@ function createProjectService(Project, User) {
     return publicProject(project, participants.student, participants.advisor);
   }
 
+  function saveAssignment(project, transaction) {
+    if (project.studentId === project.advisorId) throw invalidParticipants();
+    return saveWithParticipants(project, transaction);
+  }
+
   async function create({ studentId, advisorId, title, description, type }) {
     const project = Project.build({ studentId, advisorId, title, description, type });
-    return Project.sequelize.transaction((transaction) => saveWithParticipants(project, transaction));
+    return database.transaction((transaction) => saveAssignment(project, transaction));
   }
 
   async function updateParticipants(projectId, changes, { transaction } = {}) {
     async function update(activeTransaction) {
       const project = await Project.findByPk(projectId, { transaction: activeTransaction, lock: activeTransaction.LOCK.UPDATE });
-      if (!project) throw new HttpError(404, 'PROJECT_NOT_FOUND', 'Proje bulunamadı.');
+      if (!project) throw projectNotFound();
 
       for (const field of ['studentId', 'advisorId']) {
         if (Object.hasOwn(changes, field)) project.set(field, changes[field]);
       }
+      advanceChangedRevision(project);
       return saveWithParticipants(project, activeTransaction);
     }
 
-    return transaction ? update(transaction) : Project.sequelize.transaction(update);
+    return transaction ? update(transaction) : database.transaction(update);
   }
 
-  return { create, updateParticipants };
+  function edit(actor, id, { action, ...fields }) {
+    return change(actor, id, (project, transaction) => {
+      if (action === 'resubmit') {
+        requireStatus(project, ['rejected']);
+        project.set({ advisorId: fields.advisorId, status: 'pending', progress: 0, decisionNote: null });
+        advanceRevision(project);
+        return saveAssignment(project, transaction);
+      }
+
+      const assignsAdvisor = Object.hasOwn(fields, 'advisorId');
+      requireStatus(project, assignsAdvisor ? ['pending'] : editableStatuses);
+      project.set(fields);
+      advanceChangedRevision(project);
+      return assignsAdvisor ? saveAssignment(project, transaction) : save(project, transaction);
+    });
+  }
+
+  function remove(actor, id) {
+    return change(actor, id, async (project, transaction) => {
+      requireStatus(project, editableStatuses);
+      await project.destroy({ transaction });
+    });
+  }
+
+  function updateTracking(actor, id, { action, progress, decisionNote, expectedRevision }) {
+    return change(actor, id, (project, transaction) => {
+      if ((action === 'approve' || action === 'reject') && project.revision !== expectedRevision) {
+        throw new HttpError(409, 'PROJECT_REVISION_CONFLICT', 'Başvuru değişti. Güncel projeyi inceleyip tekrar deneyin.');
+      }
+      requireStatus(project, [trackingStates[action]]);
+      switch (action) {
+        case 'approve': project.set({ status: 'active', decisionNote }); break;
+        case 'reject': project.set({ status: 'rejected', decisionNote }); break;
+        case 'update_progress': project.set({ progress }); break;
+        case 'complete': project.set({ status: 'completed', progress: 100 }); break;
+      }
+      return save(project, transaction);
+    });
+  }
+
+  return { create, updateParticipants, listAdvisors, listStudents, list, find, edit, remove, updateTracking };
 }
 
 module.exports = { createProjectService };
