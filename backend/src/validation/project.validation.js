@@ -52,6 +52,12 @@ function readCreation(input) {
   return validateProjectFields(input);
 }
 
+function readSubmissionKey(value) {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value)) throw invalidRequest();
+  return value;
+}
+
 function readEdit(input) {
   if (input?.action === 'resubmit') {
     allowFields(input, ['action', 'advisorId']);
@@ -113,5 +119,5 @@ function readList(url) {
 
 module.exports = {
   projectTypes, projectStatuses, textLimits, maxId, maxRevision, isProjectText,
-  readProjectId: positiveInteger, readCreation, readEdit, readTracking, readQuery, readList,
+  readProjectId: positiveInteger, readCreation, readSubmissionKey, readEdit, readTracking, readQuery, readList,
 };

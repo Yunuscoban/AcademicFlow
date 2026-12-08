@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./workspace.css";
 
 @theme {
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -20,6 +21,7 @@
   --color-error: #922e2e;
   --color-error-bg: #fff4f2;
   --color-error-border: #ebc5bd;
+  --color-input-border: #728576;
 }
 
 @layer base {
@@ -66,15 +68,33 @@
 }
 
 .brand-mark {
-  display: block;
+  position: relative;
   width: 2rem;
   height: 2rem;
   flex: none;
-  border-radius: 0.65rem;
-  background:
-    linear-gradient(transparent 44%, #a4e2bb 44% 56%, transparent 56%) center / 50% 100% no-repeat,
-    linear-gradient(90deg, transparent 44%, #a4e2bb 44% 56%, transparent 56%) center / 100% 50% no-repeat,
-    #174a3c;
+  border-radius: 0.5rem;
+  background: #174a3c;
+}
+
+.brand-mark::before,
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  width: 0.53rem;
+  height: 1rem;
+}
+
+.brand-mark::before {
+  right: calc(50% + 1px);
+  background: #f1f5eb;
+  clip-path: polygon(0 0, 100% 18%, 100% 100%, 0 82%);
+}
+
+.brand-mark::after {
+  left: calc(50% + 1px);
+  background: #b2d9bd;
+  clip-path: polygon(0 18%, 100% 0, 100% 82%, 0 100%);
 }
 
 .header-home {
@@ -199,8 +219,7 @@
   color: white;
 }
 
-.home-intro h1,
-.dashboard-intro h1 {
+.home-intro h1 {
   max-width: 36rem;
   font-size: clamp(2.15rem, 4.6vw, 3.55rem);
   font-weight: 650;
@@ -209,8 +228,7 @@
   overflow-wrap: anywhere;
 }
 
-.home-intro p,
-.dashboard-intro > p:last-child {
+.home-intro p {
   max-width: 33rem;
   margin-top: 1rem;
   color: #d5e9df;
@@ -323,7 +341,7 @@
 .form-input {
   width: 100%;
   min-height: 3rem;
-  border: 1px solid #788d80;
+  border: 1px solid var(--color-input-border);
   border-radius: var(--radius-control);
   background: white;
   padding: 0.625rem 0.8rem;
@@ -456,122 +474,6 @@
   background: var(--color-accent);
 }
 
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 13.5rem) minmax(0, 1fr);
-  align-items: start;
-  gap: 1.25rem;
-}
-
-.dashboard-nav {
-  display: grid;
-  gap: 1.35rem;
-  padding: 0.75rem;
-}
-
-.dashboard-nav-links {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.dashboard-nav a {
-  display: flex;
-  min-height: 2.75rem;
-  align-items: center;
-  border-radius: var(--radius-control);
-  padding: 0.45rem 0.75rem;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.dashboard-nav a:hover,
-.dashboard-nav a[aria-current="page"] {
-  background: var(--color-mint);
-  color: var(--color-forest);
-}
-
-.dashboard-nav a[aria-current="page"] {
-  box-shadow: inset 3px 0 var(--color-accent);
-}
-
-.dashboard-content {
-  display: grid;
-  min-width: 0;
-  gap: 1.25rem;
-}
-
-.dashboard-intro {
-  border-radius: var(--radius-panel);
-  background: var(--color-forest);
-  padding: clamp(1.5rem, 4.3vw, 3.5rem);
-  color: white;
-}
-
-.dashboard-intro h1 {
-  margin-top: 0.8rem;
-}
-
-.dashboard-cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 1.25rem;
-}
-
-.dashboard-card {
-  min-width: 0;
-  padding: clamp(1.25rem, 3vw, 2rem);
-}
-
-.dashboard-card h2 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.dashboard-card > p {
-  margin-top: 0.65rem;
-  color: var(--color-muted);
-  line-height: 1.55;
-}
-
-.account-details {
-  display: grid;
-  gap: 0.7rem;
-  margin-top: 0.8rem;
-}
-
-.account-details dt {
-  color: var(--color-muted);
-  font-size: 0.8125rem;
-}
-
-.account-details dd {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 52rem) {
-  .dashboard-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dashboard-nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
-  .dashboard-nav-links {
-    display: flex;
-    flex-wrap: wrap;
-  }
-}
-
 @media (max-width: 45rem) {
   .site-width {
     width: min(100% - 2rem, 71.5rem);
@@ -582,8 +484,7 @@
   }
 
   .home-layout,
-  .auth-layout,
-  .dashboard-cards {
+  .auth-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

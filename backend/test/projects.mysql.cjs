@@ -8,6 +8,7 @@ const usersMigration = '20261205000100-create-users.js';
 const projectsMigration = '20261206000100-create-projects.js';
 const integrityMigration = '20261206000200-enforce-project-integrity.js';
 const revisionMigration = '20261207000100-add-project-revision.js';
+const submissionsMigration = '20261208000100-create-project-submissions.js';
 const studentEmail = 'project-student@example.test';
 const advisorEmail = 'project-advisor@example.test';
 
@@ -123,6 +124,23 @@ async function verifyMigrationCycle(t, database, User, Project) {
     assert.deepEqual((await database.query('SELECT name FROM SequelizeMeta ORDER BY name'))[0], metadataBefore);
     assert.deepEqual((await database.query('SHOW CREATE TABLE projects'))[0], schemaBefore);
     assert.deepEqual(await User.findAll({ order: [['id', 'ASC']], raw: true }), usersBefore);
+  });
+
+  await t.test('adds the submission ledger to populated projects and cycles it while empty', async () => {
+    const readProjects = async () => (await database.query('SELECT * FROM projects ORDER BY id'))[0];
+    const before = await readProjects();
+    const users = await User.findAll({ order: [['id', 'ASC']], raw: true });
+    assert(before.length > 0);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      migrate('db:migrate', '--to', submissionsMigration);
+      const indexes = await queryInterface.showIndex('project_submissions');
+      assert.deepEqual(indexes.find(({ primary }) => primary).fields.map(({ attribute }) => attribute), ['student_id', 'operation_key']);
+      assert.equal((await database.query('SELECT * FROM project_submissions'))[0].length, 0);
+      assert.deepEqual(await readProjects(), before);
+      assert.deepEqual(await User.findAll({ order: [['id', 'ASC']], raw: true }), users);
+      migrate('db:migrate:undo', '--name', submissionsMigration);
+      assert(!(await queryInterface.showAllTables()).includes('project_submissions'));
+    }
   });
 
   await t.test('creates a project with safe student and advisor projections', async () => {
@@ -369,6 +387,8 @@ test('isolated MySQL project schema', async (t) => {
         break;
       case 'verify-upgrade':
         await assertMigrations(database, true, true, true);
+        assert((await database.query('SELECT name FROM SequelizeMeta'))[0].some(({ name }) => name === submissionsMigration));
+        assert((await database.getQueryInterface().showAllTables()).includes('project_submissions'));
         assert.equal(await Project.count(), 0);
         assert.equal(await User.count({ where: { email: studentEmail, role: 'student' } }), 1);
         assert.equal(await User.count({ where: { email: advisorEmail, role: 'advisor' } }), 1);

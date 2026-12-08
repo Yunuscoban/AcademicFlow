@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
 import HealthPanel from './components/HealthPanel.jsx';
+import { WorkspaceLayout } from './components/Workspace.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { HealthProvider } from './context/HealthContext.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
+import { DirectoryPage } from './pages/DirectoryPage.jsx';
+import { ProjectDetailPage } from './pages/ProjectDetailPage.jsx';
+import { ProjectFormPage } from './pages/ProjectFormPage.jsx';
+import { ProjectListPage } from './pages/ProjectListPage.jsx';
 import { DashboardRedirect, GuestOnly, RequireRole, RequireSession } from './routes/SessionRoutes.jsx';
 
 function Home() {
@@ -13,7 +18,7 @@ function Home() {
     <div className="home-layout">
       <section className="intro home-intro" aria-labelledby="home-title">
         <h1 id="home-title">Tez ve proje danışmanlığı</h1>
-        <p>Öğrenci ve danışman arasındaki tez ve bitirme projesi sürecini takip etmek için geliştiriliyor.</p>
+        <p>Tez ve bitirme projelerinde başvuruları, danışman kararlarını ve ilerlemeyi takip edin.</p>
         <div className="home-actions">
           {session.status === 'authenticated' ? (
             <Link to="/dashboard" className="button button-light">Panelime git</Link>
@@ -46,6 +51,7 @@ export default function App() {
   const { pathname } = useLocation();
   const main = useRef(null);
   const previousPath = useRef(pathname);
+  const workspace = /^\/(dashboard|projects|advisors|students)(?:\/|$)/.test(pathname);
 
   useEffect(() => {
     if (pathname !== previousPath.current) {
@@ -72,7 +78,7 @@ export default function App() {
         </div>
       </header>
 
-      <main id="main" ref={main} tabIndex={-1} className="site-width site-main">
+      <main id="main" ref={main} tabIndex={-1} className={`site-width site-main${workspace ? ' workspace-main' : ''}`}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route element={<GuestOnly />}>
@@ -81,11 +87,19 @@ export default function App() {
           </Route>
           <Route element={<RequireSession />}>
             <Route path="/dashboard" element={<DashboardRedirect />} />
-            <Route element={<RequireRole role="student" />}>
-              <Route path="/dashboard/student" element={<DashboardPage />} />
-            </Route>
-            <Route element={<RequireRole role="advisor" />}>
-              <Route path="/dashboard/advisor" element={<DashboardPage />} />
+            <Route element={<WorkspaceLayout />}>
+              <Route path="/projects" element={<ProjectListPage />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route element={<RequireRole role="student" />}>
+                <Route path="/dashboard/student" element={<DashboardPage />} />
+                <Route path="/advisors" element={<DirectoryPage />} />
+                <Route path="/projects/new" element={<ProjectFormPage key="create" />} />
+                <Route path="/projects/:projectId/edit" element={<ProjectFormPage key="edit" edit />} />
+              </Route>
+              <Route element={<RequireRole role="advisor" />}>
+                <Route path="/dashboard/advisor" element={<DashboardPage />} />
+                <Route path="/students" element={<DirectoryPage students />} />
+              </Route>
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />

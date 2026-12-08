@@ -1,3 +1,5 @@
+import { requestJson } from './http.js';
+
 export class AuthError extends Error {
   constructor(code, status = 0, retryAfter = null) {
     super(code);
@@ -7,37 +9,9 @@ export class AuthError extends Error {
   }
 }
 
-async function fetchAuthResponse(path, { method, body, signal }) {
-  if (signal?.aborted) throw new AuthError('NETWORK_ERROR');
-
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(abort, 8000);
-  try {
-    const response = await fetch(`/api/auth/${path}`, {
-      method,
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-    const payload = response.status === 204 ? null : await response.json().catch((error) => {
-      if (controller.signal.aborted) throw error;
-      return null;
-    });
-    return { response, payload };
-  } catch {
-    throw new AuthError('NETWORK_ERROR');
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', abort);
-  }
-}
-
 async function authRequest(path, { method = 'GET', body, signal } = {}) {
-  const { response, payload } = await fetchAuthResponse(path, { method, body, signal });
+  const { response, payload } = await requestJson(`/api/auth/${path}`, { method, body, signal })
+    .catch(() => { throw new AuthError('NETWORK_ERROR'); });
   if (response.status === 204 && path === 'logout') return;
 
   if (!response.ok) {

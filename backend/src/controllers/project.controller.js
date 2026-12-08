@@ -1,4 +1,4 @@
-const { readProjectId, readCreation, readEdit, readTracking, readList } = require('../validation/project.validation');
+const { readProjectId, readCreation, readSubmissionKey, readEdit, readTracking, readList } = require('../validation/project.validation');
 
 function createProjectController(service) {
   return {
@@ -13,7 +13,8 @@ function createProjectController(service) {
     },
     async create(request, response) {
       const input = readCreation(request.body);
-      const data = await service.create({ ...input, studentId: request.user.id });
+      const submissionKey = readSubmissionKey(request.get('Idempotency-Key'));
+      const data = await service.create({ ...input, studentId: request.user.id, ...(submissionKey && { submissionKey }) });
       return response.location(`/api/projects/${data.id}`).status(201).json({ data });
     },
     async find(request, response) {

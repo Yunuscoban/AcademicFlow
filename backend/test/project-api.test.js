@@ -63,6 +63,21 @@ test('takes project ownership from the session and returns its location', async 
   expect(result.body.data).toMatchObject({ id: 3, studentId: 1, progress: 0 });
 });
 
+test('passes a well-formed idempotency key without exposing it in the response', async () => {
+  const key = randomBytes(16).toString('hex');
+  service.create.mockResolvedValue({ id: 3 });
+  await api('post', '/projects').set('Idempotency-Key', key).send(input)
+    .expect('Location', '/api/projects/3').expect(201, { data: { id: 3 } });
+  expect(service.create).toHaveBeenCalledWith({ ...input, studentId: 1, submissionKey: key });
+});
+
+test.each(['', 'a'.repeat(31), 'A'.repeat(32), `${'a'.repeat(32)}, ${'b'.repeat(32)}`])(
+  'rejects malformed idempotency keys before creating a project (%#)', async (key) => {
+    await api('post', '/projects').set('Idempotency-Key', key).send(input).expect(400);
+    expect(service.create).not.toHaveBeenCalled();
+  },
+);
+
 test.each([
   { ...input, studentId: 3 }, { ...input, status: 'active' }, { ...input, progress: 50 },
   { ...input, advisorId: '2' }, { ...input, title: '\t\u0085' }, { ...input, description: 'a'.repeat(5001) },

@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **8 Aralık 2026**. Aşama **proje ve danışman yönetimi REST API'si denetim düzeltmeleri**.
+Son güncelleme **8 Aralık 2026**. Aşama **proje yönetimi arayüzü**.
 
 ## 1. Hedef ve iş akışları
 
@@ -57,6 +57,7 @@ Windows geliştirme ve Docker ortamında Node.js 26 LTS kullanılır. Backend Ex
 erDiagram
     USERS ||--o{ PROJECTS : "öğrenci olarak oluşturur"
     USERS ||--o{ PROJECTS : "danışman olarak değerlendirir"
+    USERS ||--o{ PROJECT_SUBMISSIONS : "başvuru anahtarı saklar"
     PROJECTS ||--o{ MEETINGS : "görüşme içerir"
     PROJECTS ||--o{ FEEDBACK : "geri bildirim alır"
     USERS ||--o{ FEEDBACK : "danışman olarak yazar"
@@ -66,6 +67,7 @@ erDiagram
 |---|---|
 | `users` | `id` (PK), `full_name`, `email` (normalize edilmiş ve benzersiz), `password_hash`, `role` (`student`, `advisor`), `created_at`, `updated_at`. |
 | `projects` | `id` (otomatik artan, işaretsiz `INT`, PK), `student_id` ve `advisor_id` (işaretsiz `INT`, `users.id`), sabit üretilen `student_role` ve `advisor_role`, `title` (`VARCHAR(200)`), `description` (`TEXT`, en çok 5000 karakter), `type` (`VARCHAR(32)`, açıkça seçilen `thesis` veya `graduation_project`), `status` (`VARCHAR(32)`, `pending`, `active`, `rejected`, `completed`, varsayılan `pending`), `progress` (işaretsiz `TINYINT`, 0–100, varsayılan 0), `revision` (işaretsiz `INT`, varsayılan 1), `decision_note` (`VARCHAR(2000)`, isteğe bağlı), `created_at` ve `updated_at` (`DATETIME`). Karar notu dışındaki alanlar `NULL` kabul etmez. Katılımcı kimlikleri farklı olmalıdır. |
+| `project_submissions` | `student_id` (`users.id`) ve `operation_key` (`CHAR(32)`) bileşik PK, `request_hash` (SHA-256, `CHAR(64)`), `project_id` (işaretsiz `INT`). İlk proje silinse bile işlem anahtarı ve proje kimliği kalır. |
 | `meetings` | `id` (PK), `project_id` → `projects.id`, `starts_at`, `ends_at`, `status`, `request_note`, `decision_note`, `outcome`, zaman damgaları. Başlangıç bitişten öncedir. Katılımcılar projeden okunur. |
 | `feedback` | `id` (PK), `project_id` → `projects.id`, `advisor_id` → `users.id`, `body`, `created_at`. Yazar kimliği oturumdan alınır. |
 
@@ -75,6 +77,7 @@ erDiagram
 - Başlangıç indeksleri `users(email)` için unique, `projects(student_id, status)`, `projects(advisor_id, status)`, `meetings(project_id, status, starts_at)` ve `feedback(project_id, created_at, id)` için bileşik indekslerdir. Sorgu planı gerçek liste ve çakışma sorgularında kontrol edilir.
 - Proje geçişleri ve alt kayıt yazımları önce ilgili proje satırını kilitler. Görüşme yazımları aynı transaction içinde katılımcı kullanıcı satırlarını artan kimlik sırasıyla kilitler. Onay çakışma kontrolü bu kilitler alındıktan sonra `READ COMMITTED` görünümünde yapılır. Böylece farklı projelerden gelen eşzamanlı onaylar da ortak katılımcı üzerinden sıraya girer. Başarısız işlem geri alınır. Doğrudan veya çok satırlı yazımlar farklı kilit sırası izleyebilir. Gelecekteki birden çok yazımlı işlemlerde deadlock durumunda tüm transaction için sınırlı yeniden deneme değerlendirilecek. [MySQL transaction izolasyonu](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [MySQL deadlock yönetimi](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)
 - Proje API'si öğrenci kimliğini oturumdan alır. Her kaynak sorgusu atanmış öğrenci veya danışmanın kapsamını uygular. Yazım sırasında proje satırı kilitlenir, sahiplik ve durum aynı transaction'da doğrulanır. İçerik veya katılımcı değişikliği ve her yeniden gönderim `revision` değerini aynı yazımda artırır. Onay ve ret, incelenen `expectedRevision` değerini aynı kilit altında karşılaştırır. İlerleme gibi mutlak değerler kilit sırasıyla uygulanır. Görüşme ve geri bildirim tabloları devreye girdiğinde tamamlama ve silme için ilişkili kayıt denetimleri aynı proje kilidi altında eklenecek.
+- Anahtarlı `POST /projects` isteklerinde InnoDB aynı öğrenci ve işlem anahtarı için yazımları sıraya alır. Anahtar kaydı, proje ve aralarındaki bağ aynı transaction'da tamamlanır. Başarısız yazım anahtarı da geri alır. Anahtar geçmişi bulunan tabloda geri alma durur. [InnoDB yazma kilitleri](https://dev.mysql.com/doc/refman/8.4/en/innodb-locks-set.html)
 - Uygulama başlarken bekleyen migration'lar kayıt tablosuna göre uygulanır. İlk proje migration'ı tabloyu kurar. İleri bütünlük migration'ı kullanıcı indeksini ve proje tablosu değişikliğini ayrı DDL adımlarıyla uygular. Uyumsuz eski satır proje tablosunun değişikliğini durdurur. Kesintiden sonra gerçek şema ve `SequelizeMeta` karşılaştırılır. Revizyon migration'ı mevcut satırlara başlangıç değeri `1` olan bir sütun ekler. Geri alma boş `projects` tablosunda yapılabilir. Boşluk kontrolü ve sütun kaldırma aynı MySQL oturumundaki yazma kilidi altında yürür. Proje kaydı varsa işlem DDL'den önce durur. Canlı ve veri içeren kurulumlar ileri migration ile güncellenir. İlk proje migration'ının geri alınması `projects` tablosunu kaldırır. Geri alma yolları yalnız geçici MySQL volume'unda sınanır. [Yükseltme adımları](README.md#mevcut-veritabanını-yükseltme) · [MySQL tablo kilitleri](https://dev.mysql.com/doc/refman/8.4/en/lock-tables.html)
 
 ## 4. REST API
@@ -92,7 +95,7 @@ Tüm yollar `/api` önekini kullanır. Yol kimlikleri pozitif tam sayıdır. Ba�
 | GET | `/advisors` | Öğrenci için danışman dizini. Kimlik ve görünen ad döner. | 200 |
 | GET | `/students` | Danışmanın kendi etkin ve tamamlanmış projelerinden türetilen tekil öğrenci listesi. | 200 |
 | GET | `/projects` | Öğrencinin kendi projeleri veya danışmana yönlendirilmiş projeler. Arama, filtre, sayfalama. | 200 |
-| POST | `/projects` | Öğrenci geçerli danışmana yeni proje talebi açar. | 201 |
+| POST | `/projects` | Öğrenci geçerli danışmana yeni proje talebi açar. Aynı öğrenci, `Idempotency-Key` ve içerik tekrar kullanıldığında mevcut proje döner. | 201 |
 | GET | `/projects/:projectId` | Yalnız projedeki öğrenci veya danışman. | 200 |
 | PATCH | `/projects/:projectId` | Öğrenci kendi bekleyen ve reddedilen projesini düzenler. Reddedilen talebi yeniden gönderme eylemi de bu uçtan yapılır. | 200 |
 | DELETE | `/projects/:projectId` | Öğrenci kendi uygun durumdaki projesini gövdesiz istekle siler. | 204 |
@@ -113,7 +116,8 @@ Başlık araması, bağlanan sorgu değeriyle düz alt dize eşleşmesi yapar. L
 | 401 | Hatalı giriş ya da korumalı uçta eksik, geçersiz veya süresi geçmiş oturum. |
 | 403 | İşlemi yapamayan rol veya yazma isteğinde geçersiz tarayıcı kaynağı. |
 | 404 | Kayıt yok ya da kimlikle erişilen kaynak mevcut kullanıcının kapsamı dışında. |
-| 409 | Yinelenen e-posta, eski proje revizyonuna verilmiş karar, geçersiz durum geçişi, açık görüşme varken projeyi tamamlama veya saat çakışması. |
+| 409 | Yinelenen e-posta, eski proje revizyonuna verilmiş karar, farklı içerikle tekrarlanan başvuru anahtarı, geçersiz durum geçişi, açık görüşme varken projeyi tamamlama veya saat çakışması. |
+| 410 | Başvuru anahtarına bağlı eski proje silinmiş veya erişim kapsamından çıkmış. |
 | 413 | İstek gövdesinin ilgili uç için belirlenen boyut sınırını aşması. |
 | 415 | Desteklenmeyen gövde kodlaması veya karakter kümesi. DELETE, sıkıştırılmış gövdeyi boyut denetiminden önce reddeder. |
 | 429 | Kimlik doğrulama deneme sınırı aşıldı. |
@@ -124,16 +128,18 @@ Başlık araması, bağlanan sorgu değeriyle düz alt dize eşleşmesi yapar. L
 | Ekran | Rota | Kullanıcı akışı |
 |---|---|---|
 | Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, parola görünürlüğü ve başarılı girişte role uygun panel. Kayıt tamamlandığında giriş ekranı açılır. |
-| Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Başlangıç panelleri doğrulanmış kullanıcı adını, rolünü ve e-postasını gösterir. Proje sayıları, görüşmeler ve danışmanın öğrenci özeti ilgili API'ler hazırlandığında eklenecek. |
+| Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Hesap bilgileri, gerçek API'den son projeler ve role göre ortak gezinme. |
 | Proje listesi | `/projects` | Arama, durum ve tür filtreleri, sayfa kontrolleri, yeni proje bağlantısı. Filtreler adres çubuğuna yansır. |
-| Proje detayı | `/projects/:projectId` | Durum ve ilerleme, karar gerekçesi, geri bildirimler ve proje görüşmeleri. Yetkiye uygun işlem düğmeleri. |
+| Proje detayı | `/projects/:projectId` | Durum, ilerleme, katılımcılar, karar gerekçesi ve yetkiye uygun işlemler. Görüşme ve geri bildirim alanları planlandı. |
 | Proje ekleme ve düzenleme | `/projects/new`, `/projects/:projectId/edit` | Öğrenci için danışman seçimi ve alan doğrulaması. Uygun projeyi silmede onay adımı. |
-| Danışman ve öğrenci dizinleri | `/advisors`, `/students` | Öğrencide danışman seçimine, danışmanda ilgili öğrencilerin projelerine erişim. |
+| Danışman ve öğrenci dizinleri | `/advisors`, `/students` | Öğrenci atanabilir danışmanları, danışman kendi etkin ve tamamlanmış projelerindeki öğrencileri görür. |
 | Görüşmeler | `/meetings` | Geçmiş ve yaklaşan görüşmeler, duruma göre onay, ret, iptal ve sonuç işlemleri. |
 
 React Context oturumu ilk açılışta, girişten sonra ve doğrulanmış panel aktifken `GET /api/auth/me` üzerinden kontrol eder. Geçici ağ veya sunucu hatasında, bağlantı geri geldiğinde en fazla bir kontrol başlatılır. Çıkış bekleyen kontrolü iptal eder. React Router doğrulanmış role göre ekranı açar. `401` oturumun kaybı olarak işlenir. `403` ve bağlantı sorunları ayrı hata durumlarıdır. Korumalı API uçlarının yetki kararı sunucuda kalır. Metinler Türkçedir ve ikinci dil temel gereksinimler tamamlandıktan sonra ele alınır.
 
-Mevcut AcademicFlow logosu ve tipografi korunur. Orman ve zümrüt yeşili, kırık beyaz zemin ve beyaz kartlar ortak tasarım değişkenleriyle uygulanır. Giriş ve kayıt görseli geniş ekranlarda görünür. Form etiketleri, alana bağlanan hatalar, klavye odağı ve semantik gezinme kullanılır. Giriş, kayıt ve iki panel Chrome'da 360, 768 ve 1440 pikselde sınandı.
+Çalışma alanı kırık beyaz zemin, orman yeşili eylemler, serif bölüm başlıkları ve ince ayraçlarla düzenlenir. Proje listesi karşılaştırılabilir sütunlar, detay ekranı metin ve takip alanı kullanır. Dar ekranlarda tablo okunabilir satırlara dönüşür. Giriş ve kayıt görseli geniş ekranlarda görünür. Form etiketleri, alana bağlanan hatalar, klavye odağı ve semantik gezinme kullanılır.
+
+Liste filtreleri ve sayfa bilgisi URL'ye yazılır. Önceki okuma istekleri gezinmede iptal edilir. Arama ve filtre gönderiminde odak mevcut kontrolde kalır. Sayfa değişiminde sonuç başlığına geçer. Form alanlarının kenarlıkları komşu zeminlere karşı en az 3:1 kontrast sağlar. Proje oluşturmanın sonucu belirsizse aynı gönderim anahtarı kullanılır. Düzenleme formu durum çakışmasında güncel bilgileri getirip açık taslağı korur. Danışman kararında görülen `revision` değeri `expectedRevision` olarak gönderilir. Revizyon çakışmasında detay yenilenir ve kullanıcıdan yeni karar alınır. Silme, yeniden gönderme ve tamamlama için onay diyaloğu kullanılır. [WCAG 2.2 metin dışı kontrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 
 ## 6. Güvenlik
 
@@ -154,14 +160,14 @@ Mevcut AcademicFlow logosu ve tipografi korunur. Orman ve zümrüt yeşili, kır
 
 | Değerlendirme | Doğrulanabilir kabul kriteri | Durum |
 |---|---|---|
-| Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Giriş, kayıt, iki rol paneli ve sağlık ekranı Chrome'da doğrulandı. Proje ekranları planlandı. |
+| Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Giriş, kayıt, paneller, proje listesi, form, detay ve dizin akışları Chrome'da doğrulandı. Filtreler ve sayfa geçişi 12 test projesiyle sınandı. 360, 768 ve 1440 pikselde ekranlar incelendi. |
 | REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Sağlık ve kimlik doğrulamaya sekiz proje ve dizin işlemi eklendi. 13 işlem mevcut. Yeni işlemler Supertest ve doğrudan HTTP üzerinden doğrulandı. |
 | Veritabanı ve ilişkiler (15) | Temiz MySQL şemasında migration ile en az 3 ilişkili tablo oluşur. FK ihlali ve yinelenen e-posta veri tabanında reddedilir. Projenin öğrenci, danışman, görüşme ve geri bildirim ilişkileri geçerli kayıtlarla doğrulanır. | `users` ve `projects` tabloları, iki rol ilişkisi ve proje katılımcılarında rol değişikliği engeli gerçek MySQL'de doğrulandı. İleri migration mevcut kullanıcılar ve projelerle sınandı. Görüşme ve geri bildirim tabloları planlandı. |
 | Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu, rol denetimi ve proje kapsamı doğrulandı. Görüşme kaynak sahipliği planlandı. |
 | Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Kimlik ve proje API'lerinde girdi, Origin ve oturum kapsamı doğrulandı. Proje yanıtlarının alan listeleri ve bağlı arama değerleri gerçek MySQL'de sınandı. Kalan ekran ve teslim denetimleri planlandı. |
 | Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde üretim frontend'i, gerçek MySQL, tarayıcı kaydı ve iki rolün girişi doğrulandı. |
-| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 165 backend Jest/Supertest ve 14 frontend Node.js testi geçti. İzole MySQL üzerinde proje API'si, kodlanmış DELETE'in reddi, revizyon çatışması, güvenli migration geri alma ve eşzamanlı yazımlar sınandı. Görüşme testleri planlandı. |
-| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Yedi commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 170 backend Jest/Supertest ve 24 frontend Node.js testi geçti. İzole MySQL'de eşzamanlı başvuru ve migration sınandı. Chrome'da kayıp başvuru yanıtı, depolama hataları, durum çakışması ve liste odağı doğrulandı. Görüşme testleri planlandı. |
+| Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Sekiz commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
 | README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Kurulum, çalışma, test ve yapay zekâ kullanımı belgelendi. Uygulama ekran görüntüleri ve teslim denetimi planlandı. |
 
 Sağlık ve kimlik doğrulama Jest/Supertest testleri bağlantı ve model taklidi kullanır. Proje modelinin alan kuralları bağlantı açmadan Jest ile sınanır. Gerçek kimlik doğrulama, proje ilişkileri ve migration testleri ayrı Compose projesindeki MySQL şemasında çalışır. Test başlangıcı test ortamını ve şema adını doğrular. Planlanan görüşme çakışma testi, ortak katılımcısı olan iki talebi farklı HTTP isteklerinden aynı anda onaylamaya çalışır. Birinin 200, diğerinin 409 aldığı ve veride tek onay kaldığı kontrol edilir. Bitişik saatler ve ortak katılımcısı olmayan görüşmeler de sınanır.
@@ -221,3 +227,13 @@ Teslim adı `OgrenciNo_AdSoyad_BMB315.zip`. Paket, kaynak kodu, çalışır `.gi
 **Görev 007 denetim düzeltmeleri.** DELETE için 64 KiB sınırlı gövde denetimi, eski kararları engelleyen revizyon karşılaştırması, görünür proje metni denetimi ve sıkı sorgu çözümleme eklendi. 164 backend ve 14 frontend testi geçti. İzole Compose ile temiz başlangıç, ileri migration, sabit uzunluklu ve chunked DELETE, eski kararlar ve eşzamanlı düzenleme sınandı. Chrome, Vite üretim derlemesi, `actionlint` ve `git diff --check` geçti. Bu düzeltmeler mevcut CI komutlarına bağlı. GitHub çalıştırması bekleniyor.
 
 **Görev 007 revizyon güvenliği.** Boş test şemasında revizyon migration'ı up/down/up geçti. Dolu test şemasındaki geri alma girişimi reddedildi. Tablo tanımı, proje ve kullanıcı kayıtları, revizyon değerleri ve `SequelizeMeta` korundu. Revizyon 1 için verilmiş onay ve ret, başvuru revizyon 2'ye geçince ve geri alma girişimi reddedildikten sonra `409` döndürdü. Gzip ve diğer desteklenmeyen DELETE gövdeleri `415` döndürdü ve kayıt korundu. 165 backend ve 14 frontend testi, gerçek MySQL/HTTP entegrasyonu, Docker Compose sağlık kontrolleri, Chrome, Vite üretim derlemesi, `actionlint` ve `git diff --check` geçti. Bu değişikliklerin GitHub çalıştırması bekleniyor.
+
+**Görev 008.** Rol panelleri, proje listesi, detay, öğrenci formları ve dizinler gerçek API'ye bağlandı. İzole Chrome senaryoları başvuru, düzenleme, silme, ret, yeniden gönderme, onay, ilerleme ve tamamlama ile revizyon çakışmasını doğruladı. 360, 768 ve 1440 piksel ekran görüntüleri `.cache/academicflow-screens-*` altında. 165 backend ve 19 frontend testi, izole MySQL entegrasyonu, üretim derlemesi, `actionlint` ve `git diff --check` geçti. Görev 007'nin GitHub çalıştırmasının geçtiği kullanıcı tarafından doğrulandı. Görev 008'in GitHub çalıştırması bekleniyor.
+
+Görev 008 görsel iyileştirmesiyle genel bakış başlığı ve eylemleri ilk karede tam kontrastta gösterildi. Öğrenci ve danışman panellerine gerçek başvuru sayıları ve filtreli liste bağlantıları eklendi. Boş proje yönlendirmeleri, masaüstü başlık ölçeği ve marka simgesi güncellendi. 19 frontend testi, üretim derlemesi ve izole Chrome senaryoları tekrar geçti. 360, 768 ve 1440 pikselde güncel görüntüler animasyonlar tamamlandıktan sonra alındı.
+
+**Görev 008 denetim düzeltmeleri.** Tekrar gönderimi tek projeye bağlayan migration, kısmi düzenleme ve çakışmada taslak koruma, liste odağı ve form kenarlığı kontrastı tamamlandı. İzole MySQL'de mevcut test kayıtları korunarak ileri migration, boş tabloda geri alıp yeniden uygulama ve dolu tabloda geri almanın reddi doğrulandı. Chrome, veritabanına kaydedilmiş ancak yanıtı kaybolmuş başvuruyu sayfa yenilemesinden sonra aynı anahtarla tekrar gönderdi ve tek proje bulunduğunu doğruladı. 170 backend ve 22 frontend testi, üretim derlemesi, `actionlint`, `git diff --check` ve Docker sağlık kontrolleri geçti. Bu değişikliklerin GitHub çalıştırması bekleniyor.
+
+**Görev 008 son doğrulama düzeltmesi.** Proje oluşturma, işlem anahtarının sekme depolamasından geri okunmasına bağlandı. Chrome'da gerçek kota doluluğu ve simüle edilen erişim engeli, taslak korunarak ve API'ye istek çıkmadan yönetildi. İzole MySQL'de yanıtı kaybolan başvuru, erişim geri geldiğinde aynı anahtarla tekrar gönderildi ve tek kayıt kaldı. 170 backend ve 24 frontend testi, Chrome senaryoları ve üretim derlemesi geçti.
+
+**Görev 008 yerel dağıtım.** Ana MySQL şemasının DPAPI ile şifreli yedeği doğrulandı. Güncel Compose uygulaması başlatıldı ve `project_submissions` dahil beş migration `up` olarak göründü. Kullanıcı ve proje satırlarının içeriği ile mevcut MySQL volume'u korundu. İki servis sağlıklı, sağlık ucu HTTP 200. Chrome'da güncel arayüzün ana sayfası, giriş ekranı ve oturumsuz kullanıcının korumalı rotadan girişe yönlendirilmesi doğrulandı.

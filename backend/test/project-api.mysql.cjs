@@ -9,10 +9,11 @@ const origin = 'http://127.0.0.1:3000';
 const schema = 'academicflow_auth_test';
 const title = 'Proje teklifi';
 
-async function api(method, path, { user, body, status = 200 } = {}) {
+async function api(method, path, { user, body, key, status = 200 } = {}) {
   const headers = { Origin: origin };
   if (user) headers.Cookie = user.cookie;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (key) headers['Idempotency-Key'] = key;
   const response = await fetch(`${origin}/api${path}`, {
     method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
   });
@@ -392,6 +393,58 @@ test('project HTTP API on isolated MySQL', async (t) => {
         assert.equal(current.revision, project.revision);
         assert.equal(current.title, project.title);
       }
+    });
+
+    await t.test('serializes simultaneous retries, binds the payload, and permits deliberate new applications', async () => {
+      const body = { advisorId: advisor.id, title: 'Tek işlem başvurusu', description: 'Araştırma planı', type: 'thesis' };
+      const key = randomBytes(16).toString('hex');
+      const submit = (options = {}) => api('POST', '/projects', { user: student, body, key, status: 201, ...options });
+      const [created, repeated] = await Promise.all([submit(), submit({ body: { type: body.type, ...body } })]);
+      const id = created.json.data.id;
+      assert.deepEqual(created.json, repeated.json);
+      assert.equal(repeated.headers.get('Location'), `/api/projects/${id}`);
+      assert.equal((await api('GET', `/projects?q=${encodeURIComponent(body.title)}`, { user: student })).json.meta.total, 1);
+      const conflict = await submit({ body: { ...body, title: 'Başka başlık' }, status: 409 });
+      assert.equal(conflict.json.error.code, 'PROJECT_SUBMISSION_CONFLICT');
+      const contestedKey = randomBytes(16).toString('hex');
+      const contested = await Promise.all(['Birinci işlem', 'İkinci işlem'].map((title) => (
+        submit({ key: contestedKey, body: { ...body, title }, status: null })
+      )));
+      assert.deepEqual(contested.map(({ status }) => status).sort(), [201, 409]);
+      assert.equal(contested.find(({ status }) => status === 409).json.error.code, 'PROJECT_SUBMISSION_CONFLICT');
+      const newApplication = await submit({ key: randomBytes(16).toString('hex') });
+      assert.notEqual(newApplication.json.data.id, id);
+      const anotherStudent = await submit({ user: outsider });
+      assert.equal(anotherStudent.json.data.studentId, outsider.id);
+      assert.notEqual(anotherStudent.json.data.id, id);
+
+      await api('DELETE', `/projects/${id}`, { user: student, status: 204 });
+      const gone = await submit({ status: 410 });
+      assert.equal(gone.json.error.code, 'PROJECT_SUBMISSION_GONE');
+      assert.equal((await api('GET', `/projects?q=${encodeURIComponent(body.title)}`, { user: student })).json.meta.total, 1);
+    });
+
+    await t.test('rolls back a failed submission and rejects ledger down once keys exist', async () => {
+      const key = randomBytes(16).toString('hex');
+      const body = { advisorId: student.id, title: 'Atomik başvuru', description: 'Araştırma planı', type: 'thesis' };
+      const invalid = await api('POST', '/projects', { user: student, body, key, status: 400 });
+      assert.equal(invalid.json.error.code, 'INVALID_PROJECT_PARTICIPANTS');
+      const query = () => database.query('SELECT operation_key, project_id FROM project_submissions WHERE student_id = $id AND operation_key = $key',
+        { bind: { id: student.id, key } });
+      assert.deepEqual((await query())[0], []);
+      const created = await api('POST', '/projects', { user: student, body: { ...body, advisorId: advisor.id }, key, status: 201 });
+      const expected = [{ operation_key: key, project_id: created.json.data.id }];
+      assert.deepEqual((await query())[0], expected);
+
+      const migration = '20261208000100-create-project-submissions.js';
+      const rollback = spawnSync(process.execPath, [require.resolve('sequelize-cli/lib/sequelize'),
+        'db:migrate:undo', '--env', 'runtime', '--name', migration], { encoding: 'utf8' });
+      assert.equal(rollback.status, 1);
+      assert.match(rollback.stderr, /Cannot remove recorded project submissions/);
+      assert((await database.query('SELECT name FROM SequelizeMeta'))[0].some(({ name }) => name === migration));
+      assert.deepEqual((await query())[0], expected);
+      const replay = await api('POST', '/projects', { user: student, body: { ...body, advisorId: advisor.id }, key, status: 201 });
+      assert.equal(replay.json.data.id, created.json.data.id);
     });
   } finally {
     await database.close();

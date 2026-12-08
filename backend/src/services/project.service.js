@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { Op, QueryTypes, Transaction, col, fn, literal, where } = require('sequelize');
 const { HttpError } = require('../errors/http-error');
 const { maxRevision } = require('../validation/project.validation');
@@ -153,9 +154,41 @@ function createProjectService(Project, User) {
     return saveWithParticipants(project, transaction);
   }
 
-  async function create({ studentId, advisorId, title, description, type }) {
+  async function create({ studentId, advisorId, title, description, type, submissionKey }) {
     const project = Project.build({ studentId, advisorId, title, description, type });
-    return database.transaction((transaction) => saveAssignment(project, transaction));
+    if (!submissionKey) return database.transaction((transaction) => saveAssignment(project, transaction));
+
+    const requestHash = createHash('sha256').update(JSON.stringify([advisorId, title, description, type])).digest('hex');
+    return database.transaction(async (transaction) => {
+      const bind = { studentId, submissionKey, requestHash };
+      // The upsert holds the composite primary-key lock through commit or rollback.
+      await database.query(`
+        INSERT INTO project_submissions (student_id, operation_key, request_hash)
+        VALUES ($studentId, $submissionKey, $requestHash)
+        ON DUPLICATE KEY UPDATE request_hash = request_hash
+      `, { bind, transaction });
+      const [submission] = await database.query(`
+        SELECT request_hash AS requestHash, project_id AS projectId FROM project_submissions
+        WHERE student_id = $studentId AND operation_key = $submissionKey FOR UPDATE
+      `, { bind, transaction, type: QueryTypes.SELECT });
+      if (submission.requestHash !== requestHash) {
+        throw new HttpError(409, 'PROJECT_SUBMISSION_CONFLICT', 'İşlem anahtarı farklı bir başvuruda kullanıldı.');
+      }
+      if (submission.projectId !== null) {
+        const saved = await Project.findOne({
+          where: { id: submission.projectId, studentId }, include: participantIncludes, transaction,
+        });
+        if (!saved) throw new HttpError(410, 'PROJECT_SUBMISSION_GONE', 'Bu işlemle oluşturulan proje artık erişilebilir değil.');
+        return withParticipants(saved);
+      }
+
+      const saved = await saveAssignment(project, transaction);
+      await database.query(`
+        UPDATE project_submissions SET project_id = $projectId WHERE student_id = $studentId AND operation_key = $submissionKey
+      `, { bind: { ...bind, projectId: saved.id }, transaction });
+      await project.reload({ transaction });
+      return publicProject(project, saved.student, saved.advisor);
+    });
   }
 
   async function updateParticipants(projectId, changes, { transaction } = {}) {

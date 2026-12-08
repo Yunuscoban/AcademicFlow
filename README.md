@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı, rol panelleri ve proje yönetimi API'si hazır.** Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Öğrenciler kayıt ekranından hesap oluşturabilir. Öğrenciler ve danışmanlar aynı giriş ekranından kendi panellerine geçer. Proje ekranları, görüşme ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -47,8 +47,10 @@ MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTT
 
 `20261206000100-create-projects.js` tabloyu kurar. `20261206000200-enforce-project-integrity.js` mevcut tabloya rol ve alan kısıtlarını ekler. `20261207000100-add-project-revision.js`, mevcut ve yeni projelerde başlangıç değeri `1` olan `revision` sütununu ekler. İleri migration'lar kullanıcıları ve geçerli proje kayıtlarını korur.
 
+`20261208000100-create-project-submissions.js`, anahtarlı proje başvuruları için `project_submissions` tablosunu ekler. Daha önceki proje ve kullanıcı kayıtları yerinde kalır. Anahtar geçmişi bulunan tablonun geri alınması engellenir. Bu kontrol, revizyon migration'ında olduğu gibi `LOCK TABLES` yetkisi gerektirir.
+
 1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
-2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile üç proje migration'ının da `up` olduğunu ve `/api/health` yanıtını doğrula.
+2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile proje migration'larının `up` olduğunu ve `/api/health` yanıtını doğrula.
 3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
 
 Revizyon migration'ının geri alma yolu boş `projects` tablosu için kullanılabilir. Bu işlem, migration hesabında MySQL `LOCK TABLES` yetkisi gerektirir. Migration tabloyu aynı oturumda kilitler. Proje kaydı varsa sütunu kaldırmadan durur ve `SequelizeMeta` kaydı korunur. Bu koruma, daha önce kullanılmış bir revizyonun tekrar geçerli olmasını engeller.
@@ -96,6 +98,8 @@ npm.cmd run test:browser --prefix frontend
 
 Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
 
+Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı tarayıcıya ulaşmayan başvuru, düzenleme sırasında değişen proje durumu, liste işlemlerinden sonraki klavye odağı ve form kenarlığı kontrastı sınanır. Ekran görüntüsü almak için çalıştırmadan önce PowerShell'de `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarla. Yazı tipleri ve sonlu animasyonlar tamamlandıktan sonra 360, 768 ve 1440 piksel genişliklerde alınan görüntüler `.cache/academicflow-screens-*` altında saklanır. Tarayıcı senaryoları örnek hesapları kullanır.
+
 ## Sürekli entegrasyon
 
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
@@ -113,9 +117,15 @@ CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git 
 | `/login` | Öğrenci ve danışman için ortak giriş. |
 | `/register` | Öğrenci kaydı. Kayıt tamamlandığında giriş ekranı açılır. |
 | `/dashboard` | Oturumdaki role göre ilgili panele yönlendirir. |
-| `/dashboard/student`, `/dashboard/advisor` | Korumalı öğrenci ve danışman panelleri. Hesap bilgileri, çıkış ve geliştirme aşamasındaki iş akışları için boş durum. |
+| `/dashboard/student`, `/dashboard/advisor` | Son projeler, hesap bilgileri ve role göre yeniden gönderilebilecek veya incelenecek başvuruların sayısı ile filtreli liste bağlantısı. |
+| `/projects` | Rol kapsamındaki projeler. Başlık, tür, durum ve sayfa seçimi URL'de saklanır. |
+| `/projects/:projectId` | Açıklama, katılımcılar, ilerleme, karar notu ve duruma göre yapılabilen işlemler. |
+| `/projects/new`, `/projects/:projectId/edit` | Öğrenci başvuru ve düzenleme formları. Danışman seçimi gerçek dizine bağlıdır. |
+| `/advisors`, `/students` | Öğrenciye danışman dizini, danışmana kendi öğrenci dizini. |
 
 React Context başlangıçta ve girişten sonra `GET /api/auth/me` ile oturumu doğrular. Açık panel, pencere tekrar odaklandığında veya görünürken 60 saniyede bir yeniden doğrulanır. Geçici ağ veya sunucu hatasında bağlantı geri geldiğinde tek bir kontrol yapılır. Yanıt `401` ise geçerli bir oturum bulunmadığı gösterilir. `403` ayrı ele alınır. Çıkış, bekleyen oturum kontrolünü iptal eder ve başarı bildirimi yalnız API `204` yanıtı verdiğinde gösterilir. Tarayıcı yerel depolamasına parola veya token yazılmaz.
+
+Danışmanın onay veya ret isteğinde incelediği başvurunun revizyonu gönderilir. Çakışma durumunda arayüz güncel detayı getirir ve danışmandan yeni bir karar alır. Silme ve tamamlama işlemlerinde onay istenir.
 
 ## Kimlik doğrulama API'si
 
@@ -156,13 +166,17 @@ Bu uçlar geçerli oturum çerezi ister. Yazma istekleri izin verilen `Origin` b
 | `GET /api/advisors` | Öğrenci. Danışman dizininde `id` ve `fullName`. | 200 |
 | `GET /api/students` | Danışman. Kendi `active` ve `completed` projelerinden tekil öğrenci dizini. Alanlar `id` ve `fullName`. | 200 |
 | `GET /api/projects` | Öğrencinin kendi projeleri veya danışmana atanan projeler. `q`, `type`, `status`, `page`, `pageSize` kabul edilir. | 200 |
-| `POST /api/projects` | Öğrenci. `title`, `description`, `type`, `advisorId` zorunlu. Öğrenci kimliği oturumdan alınır. Sonuç `pending` ve `%0`, `Location` başlığı proje detayını gösterir. | 201 |
+| `POST /api/projects` | Öğrenci. `title`, `description`, `type`, `advisorId` zorunlu. Yeni başvuru `pending` ve `%0` ile başlar. `Idempotency-Key` ile tekrarlar aynı projeyi kullanır. `Location` başlığı proje detayını gösterir. | 201 |
 | `GET /api/projects/:projectId` | Projeye atanmış öğrenci veya danışman. Yanıt başvurunun `revision` değerini içerir. | 200 |
 | `PATCH /api/projects/:projectId` | Öğrenci. Kendi `pending` veya `rejected` projesinin içerik alanlarını günceller. | 200 |
 | `DELETE /api/projects/:projectId` | Öğrenci. Kendi `pending` veya `rejected` projesini gövdesiz istekle siler. | 204 |
 | `PATCH /api/projects/:projectId/tracking` | Atanmış danışman. Karar verir, ilerlemeyi günceller veya projeyi tamamlar. | 200 |
 
-İçerik düzenlemesi `title`, `description` ve `type` alanlarından en az birini kabul eder. `pending` projede `advisorId` tek başına veya içerikle birlikte değişebilir. `rejected` projeyi yeniden göndermek için ayrı bir PATCH gövdesi kullanılır. `{"action":"resubmit","advisorId":2}` seçilen danışmana yönlendirir, durumu `pending` yapar ve önceki karar notunu temizler.
+Güvenli tekrar için `Idempotency-Key` başlığına 32 küçük harfli onaltılık karakterden oluşan rastgele bir anahtar gönder. Öğrenci kimliği oturumdan alınır. Aynı öğrencinin aynı anahtar ve aynı alan değerleriyle gönderimi, ilk projenin güncel temsilini `201` ve aynı `Location` ile döndürür. Farklı içerik `409 PROJECT_SUBMISSION_CONFLICT`, silinmiş veya artık erişilemeyen proje `410 PROJECT_SUBMISSION_GONE`, geçersiz anahtar `400 VALIDATION_ERROR` döndürür. Bilinçli olarak ayrı bir başvuru açarken yeni anahtar kullan. Başlıksız eski API istemcileri her geçerli istekte yeni proje oluşturur.
+
+Arayüz, başvuru anahtarını aynı tarayıcı sekmesinde öğrenciye göre saklar. Oluşturma isteği ancak anahtar sekme depolamasından geri okunabilirse gönderilir. Depolama kotası dolduğunda veya erişim engellendiğinde form, açık taslağı korur ve kullanıcıya tekrar denemeden önce depolamaya erişimi açmasını veya yer açmasını bildirir. Sayfa yenilenirse aynı bilgileri yeniden girerek önceki anahtarla gönderimi doğrulayabilirsin. Sekme kapatılırsa önce proje listesinden sonucu kontrol et.
+
+İçerik düzenlemesi `title`, `description` ve `type` alanlarından en az birini kabul eder. `pending` projede `advisorId` tek başına veya içerikle birlikte değişebilir. Arayüz yalnız değişen ve izin verilen alanları gönderir. Durum çakışmasında güncel projeyi getirir ve taslağı açık formda korur. `rejected` projeyi yeniden göndermek için ayrı, kullanıcı onaylı bir PATCH gövdesi kullanılır. `{"action":"resubmit","advisorId":2}` seçilen danışmana yönlendirir, durumu `pending` yapar ve önceki karar notunu temizler.
 
 Danışman takibinde `approve` bekleyen projeyi etkinleştirir ve isteğe bağlı `decisionNote` alır. `reject` bekleyen projeyi reddeder ve görünür içerikli `decisionNote` ister. Başlık ve açıklamada da görünür içerik aranır. Birleşik Unicode karakterleri ve emoji dizileri kullanılabilir. `update_progress` etkin projede 0–99 arası tam sayı `progress` alır. `complete` etkin projeyi `%100` ile tamamlar. Her eylem yalnız kendisine ait alanları kabul eder.
 
@@ -176,4 +190,4 @@ Yalnız `GET /api/projects` sorgu parametresi kabul eder. Bilinmeyen veya tekrar
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, backend ve frontend kimlik doğrulaması, proje veri modeli ve API'si, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, kimlik doğrulaması, proje veri modeli, proje API'si ve arayüzü, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.

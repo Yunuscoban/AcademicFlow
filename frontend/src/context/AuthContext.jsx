@@ -107,7 +107,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, retrySession, login, logout }}>
+    <AuthContext.Provider value={{ session, retrySession, refreshSession: checkSession, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

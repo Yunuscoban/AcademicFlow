@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { runProjectScenarios } from './projects.browser.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const database = 'academicflow_browser_test';
@@ -14,6 +15,7 @@ const project = `academicflow-ui-check-${randomBytes(8).toString('hex')}`;
 const secret = () => randomBytes(32).toString('hex');
 const student = { name: 'Deneme Öğrencisi', email: 'student@example.test', password: secret() };
 const advisor = { name: 'Deneme Danışmanı', email: 'advisor@example.test', password: secret() };
+const secondAdvisor = { name: 'İkinci Danışman', email: 'second-advisor@example.test', password: secret() };
 
 async function availablePort() {
   const server = createServer().listen(0, '127.0.0.1');
@@ -33,7 +35,7 @@ function compose(env, args, input) {
   assert.equal(result.status, 0, `Isolated Compose command failed (${args[0]}).`);
 }
 
-function createAdvisorFixture(env) {
+function createAdvisorFixture(env, account) {
   const script = `
     const assert = require('node:assert/strict');
     const { readFileSync } = require('node:fs');
@@ -53,7 +55,30 @@ function createAdvisorFixture(env) {
     })().catch(() => { console.error('Failed to create the isolated advisor fixture.'); process.exitCode = 1; });
   `;
   compose(env, ['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-e', script],
-    JSON.stringify({ fullName: advisor.name, email: advisor.email, password: advisor.password }));
+    JSON.stringify({ fullName: account.name, email: account.email, password: account.password }));
+}
+
+function luminance(color) {
+  const values = color.match(/[\d.]+/g).slice(0, 3).map((component) => Number(component) / 255)
+    .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+}
+
+export async function checkInputContrast(page) {
+  const colors = await page.locator('.form-input:visible:enabled').evaluateAll((inputs) => inputs.map((input) => {
+    const { borderTopColor, backgroundColor } = getComputedStyle(input);
+    let parent = input.parentElement;
+    while (parent && getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') parent = parent.parentElement;
+    const outside = parent ? getComputedStyle(parent).backgroundColor : 'rgb(255, 255, 255)';
+    return { id: input.id, borderTopColor, backgrounds: [backgroundColor, outside] };
+  }));
+  for (const { id, borderTopColor, backgrounds } of colors) {
+    for (const background of backgrounds) {
+      const tones = [luminance(borderTopColor), luminance(background)];
+      const ratio = (Math.max(...tones) + 0.05) / (Math.min(...tones) + 0.05);
+      assert(ratio >= 3, `${id}: ${borderTopColor} on ${background} has a ${ratio.toFixed(2)} contrast ratio.`);
+    }
+  }
 }
 
 async function checkLayout(page, name, screenshots) {
@@ -61,7 +86,18 @@ async function checkLayout(page, name, screenshots) {
     await page.setViewportSize({ width, height: 920 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert(!overflow, `${name} overflows at ${width}px.`);
-    if (screenshots) await page.screenshot({ path: join(screenshots, `${name}-${width}.png`) });
+    await checkInputContrast(page);
+    if (screenshots) {
+      await page.mouse.move(0, 0);
+      await page.evaluate(async () => { await document.fonts.ready; });
+      await page.waitForFunction(() => document.getAnimations().every((animation) => (
+        animation.playState === 'finished' || !Number.isFinite(animation.effect?.getComputedTiming().endTime)
+      )));
+      await page.screenshot({
+        path: join(screenshots, `${name}-${width}.png`), animations: 'allow',
+        fullPage: ['project-new', 'project-detail-advisor', 'project-revision-conflict'].includes(name),
+      });
+    }
   }
   await page.setViewportSize({ width: 1440, height: 920 });
 }
@@ -309,6 +345,7 @@ async function runScenarios(context, base, screenshots) {
   await loginButton().click();
   await page.waitForURL('**/dashboard/student');
   await page.getByRole('heading', { name: `Merhaba, ${student.name}` }).waitFor();
+  await visible('Henüz proje yok');
   await checkLayout(page, 'student', screenshots);
   const sessionCookie = (await context.cookies(base)).find((cookie) => cookie.name === 'academicflow_session');
   assert(sessionCookie?.httpOnly && sessionCookie.sameSite === 'Lax', 'Expected HttpOnly and SameSite=Lax.');
@@ -342,6 +379,7 @@ async function runScenarios(context, base, screenshots) {
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForURL('**/dashboard/advisor');
   await page.getByRole('heading', { name: `Merhaba, ${advisor.name}` }).waitFor();
+  await visible('Henüz proje yok');
   await checkLayout(page, 'advisor', screenshots);
   await page.goto(`${base}/dashboard/student`);
   await page.waitForURL('**/dashboard/advisor');
@@ -368,6 +406,7 @@ async function main() {
   const base = `http://127.0.0.1:${port}`;
   const env = {
     ...process.env,
+    COMPOSE_DISABLE_ENV_FILE: '1',
     APP_PORT: String(port),
     APP_ORIGINS: base,
     LOCAL_HTTP: 'true',
@@ -387,7 +426,8 @@ async function main() {
 
   try {
     compose(env, ['up', '-d', '--build', '--wait', '--wait-timeout', '180']);
-    createAdvisorFixture(env);
+    createAdvisorFixture(env, advisor);
+    createAdvisorFixture(env, secondAdvisor);
     context = await chromium.launchPersistentContext(profile, {
       channel: 'chrome', headless: true, viewport: { width: 1440, height: 920 },
     });
@@ -403,6 +443,7 @@ async function main() {
     });
     try {
       await runScenarios(context, base, screenshots);
+      await runProjectScenarios(context, base, student, advisor, secondAdvisor, screenshots, checkLayout);
     } catch (error) {
       console.error(`Recent auth responses: ${responses.slice(-12).join(', ')}`);
       throw error;
