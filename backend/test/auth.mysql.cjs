@@ -64,6 +64,10 @@ function runComposeTest() {
       readFileSync(resolve(__dirname, 'project-api.mysql.cjs')))) {
       throw new Error('MySQL project HTTP API tests failed.');
     }
+    if (!compose(['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-'],
+      readFileSync(resolve(__dirname, 'meetings.mysql.cjs')))) {
+      throw new Error('MySQL meeting model or workflow tests failed.');
+    }
   } finally {
     // Only the randomly named project and its own test volume are targeted.
     if (!compose(['down', '--volumes'])) {

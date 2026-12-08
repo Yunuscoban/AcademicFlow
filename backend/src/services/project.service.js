@@ -1,7 +1,9 @@
 const { createHash } = require('node:crypto');
 const { Op, QueryTypes, Transaction, col, fn, literal, where } = require('sequelize');
 const { HttpError } = require('../errors/http-error');
+const { openMeetingStatuses } = require('../validation/meeting.validation');
 const { maxRevision } = require('../validation/project.validation');
+const { lockProjectParticipants } = require('./project-participants');
 
 const participantIncludes = [
   { association: 'student', attributes: ['id', 'fullName', 'role'] },
@@ -63,9 +65,8 @@ function publicProject(project, student, advisor) {
   };
 }
 
-function createProjectService(Project, User) {
+function createProjectService(Project, User, Meeting) {
   const database = Project.sequelize;
-  const Participant = User.scope('projectParticipant');
 
   async function listAdvisors() {
     return User.findAll({
@@ -125,33 +126,36 @@ function createProjectService(Project, User) {
     });
   }
 
+  async function requireNoMeetings(project, transaction, statuses) {
+    const where = { projectId: project.id, ...(statuses && { status: statuses }) };
+    const meeting = await Meeting.findOne({ attributes: ['id'], where, transaction, lock: transaction.LOCK.UPDATE });
+    if (meeting) {
+      if (statuses) throw new HttpError(409, 'PROJECT_HAS_OPEN_MEETINGS', 'Projenin açık görüşmeleri var.');
+      throw new HttpError(409, 'PROJECT_HAS_MEETINGS', 'Projenin görüşme geçmişi var.');
+    }
+  }
+
   async function save(project, transaction) {
     await project.save({ transaction });
     await project.reload({ include: participantIncludes, transaction });
     return withParticipants(project);
   }
 
-  async function saveWithParticipants(project, transaction) {
+  async function saveWithParticipants(project, transaction, lockedParticipants) {
     const fields = project.isNewRecord ? undefined : project.changed() || [];
     await project.validate({ fields });
-    const rolesById = new Map([[project.studentId, 'student'], [project.advisorId, 'advisor']]);
-    const participants = {};
-    // Primary-key lookups acquire each shared lock in the same order across service writes.
-    for (const id of [...rolesById.keys()].sort((left, right) => left - right)) {
-      const role = rolesById.get(id);
-      const user = await Participant.findByPk(id, { transaction, lock: transaction.LOCK.SHARE });
-      if (user?.role !== role) {
-        throw invalidParticipants();
-      }
-      participants[role] = publicParticipant(user);
+    const { student, advisor } = lockedParticipants ?? await lockProjectParticipants(User, project, transaction, transaction.LOCK.SHARE);
+    if (student?.role !== 'student' || advisor?.role !== 'advisor') throw invalidParticipants();
+    if (fields?.some((field) => field === 'studentId' || field === 'advisorId')) {
+      await requireNoMeetings(project, transaction);
     }
     await project.save({ transaction, validate: false });
-    return publicProject(project, participants.student, participants.advisor);
+    return publicProject(project, publicParticipant(student), publicParticipant(advisor));
   }
 
-  function saveAssignment(project, transaction) {
+  function saveAssignment(project, transaction, lockedParticipants) {
     if (project.studentId === project.advisorId) throw invalidParticipants();
-    return saveWithParticipants(project, transaction);
+    return saveWithParticipants(project, transaction, lockedParticipants);
   }
 
   async function create({ studentId, advisorId, title, description, type, submissionKey }) {
@@ -161,6 +165,8 @@ function createProjectService(Project, User) {
     const requestHash = createHash('sha256').update(JSON.stringify([advisorId, title, description, type])).digest('hex');
     return database.transaction(async (transaction) => {
       const bind = { studentId, submissionKey, requestHash };
+      // The ledger's student foreign key also locks users. Lock both participants first in ID order.
+      const participants = await lockProjectParticipants(User, project, transaction, transaction.LOCK.SHARE);
       // The upsert holds the composite primary-key lock through commit or rollback.
       await database.query(`
         INSERT INTO project_submissions (student_id, operation_key, request_hash)
@@ -182,7 +188,7 @@ function createProjectService(Project, User) {
         return withParticipants(saved);
       }
 
-      const saved = await saveAssignment(project, transaction);
+      const saved = await saveAssignment(project, transaction, participants);
       await database.query(`
         UPDATE project_submissions SET project_id = $projectId WHERE student_id = $studentId AND operation_key = $submissionKey
       `, { bind: { ...bind, projectId: saved.id }, transaction });
@@ -226,12 +232,13 @@ function createProjectService(Project, User) {
   function remove(actor, id) {
     return change(actor, id, async (project, transaction) => {
       requireStatus(project, editableStatuses);
+      await requireNoMeetings(project, transaction);
       await project.destroy({ transaction });
     });
   }
 
   function updateTracking(actor, id, { action, progress, decisionNote, expectedRevision }) {
-    return change(actor, id, (project, transaction) => {
+    return change(actor, id, async (project, transaction) => {
       if ((action === 'approve' || action === 'reject') && project.revision !== expectedRevision) {
         throw new HttpError(409, 'PROJECT_REVISION_CONFLICT', 'Başvuru değişti. Güncel projeyi inceleyip tekrar deneyin.');
       }
@@ -240,7 +247,10 @@ function createProjectService(Project, User) {
         case 'approve': project.set({ status: 'active', decisionNote }); break;
         case 'reject': project.set({ status: 'rejected', decisionNote }); break;
         case 'update_progress': project.set({ progress }); break;
-        case 'complete': project.set({ status: 'completed', progress: 100 }); break;
+        case 'complete':
+          await requireNoMeetings(project, transaction, openMeetingStatuses);
+          project.set({ status: 'completed', progress: 100 });
+          break;
       }
       return save(project, transaction);
     });

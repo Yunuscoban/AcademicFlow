@@ -1,4 +1,5 @@
 const { HttpError } = require('../errors/http-error');
+const { isVisibleText } = require('./text.validation');
 
 const projectTypes = ['thesis', 'graduation_project'];
 const projectStatuses = ['pending', 'active', 'rejected', 'completed'];
@@ -9,9 +10,7 @@ const editableFields = ['title', 'description', 'type', 'advisorId'];
 const listFields = ['q', 'type', 'status', 'page', 'pageSize'];
 
 function isProjectText(value, maxLength) {
-  return typeof value === 'string' && value.isWellFormed()
-    && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{C}\p{M}\u2800]/u.test(value)
-    && Array.from(value).length <= maxLength;
+  return isVisibleText(value) && Array.from(value).length <= maxLength;
 }
 
 function invalidRequest() {
