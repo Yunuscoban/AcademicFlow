@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { projectPath, workspaceApi, workspaceErrorMessage } from '../api/workspace.js';
 import { ProjectProgress, ProjectStatus, WorkspaceHeading, WorkspaceState } from '../components/Workspace.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { meetingQuery } from '../workspace/meetings.js';
 import { actionPayload, formatProjectDate, positiveId, projectPermissions, projectTypes } from '../workspace/projects.js';
 import { useWorkspaceMutation, useWorkspaceResource } from '../workspace/useWorkspace.js';
 
@@ -125,6 +126,13 @@ function ProjectDetail({ id }) {
         <div className="project-detail">
           <div className="project-document">
             <section className="workspace-section"><h2>Açıklama</h2><p className="project-text">{project.description}</p></section>
+            <section className="workspace-section project-meetings-links">
+              <h2>Görüşmeler</h2>
+              <div className="workspace-actions">
+                <Link className="workspace-link" to={`/meetings${meetingQuery({ projectId: id, view: 'list' })}`}>Projenin görüşmelerini aç <span aria-hidden="true">↗</span></Link>
+                {user.role === 'student' && project.status === 'active' && <Link className="workspace-link" to={`/meetings/new${meetingQuery({ projectId: id })}`}>Görüşme talep et <span aria-hidden="true">↗</span></Link>}
+              </div>
+            </section>
             {project.decisionNote && <section className="workspace-section"><h2>{project.status === 'rejected' ? 'Ret gerekçesi' : 'Danışman notu'}</h2>
               <p className="project-text">{project.decisionNote}</p></section>}
           </div>

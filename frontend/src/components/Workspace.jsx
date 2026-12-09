@@ -34,6 +34,7 @@ export function WorkspaceLayout() {
         <nav className="workspace-nav" aria-label="Panel gezinmesi">
           <NavLink end to={dashboardPath(user.role)}>Genel bakış</NavLink>
           <NavLink to="/projects">Projeler</NavLink>
+          <NavLink to="/meetings">Görüşmeler</NavLink>
           {user.role === 'student' ? <NavLink to="/advisors">Danışmanlar</NavLink> : <NavLink to="/students">Öğrenciler</NavLink>}
         </nav>
         <button type="button" className="workspace-signout" onClick={signOut} disabled={pending}>

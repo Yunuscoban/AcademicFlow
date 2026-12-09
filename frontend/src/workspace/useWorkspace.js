@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { workspaceApi } from '../api/workspace.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export function useWorkspaceResource(path) {
+export function useWorkspaceResource(path, load = workspaceApi.read) {
   const { refreshSession } = useAuth();
   const [generation, setGeneration] = useState(0);
   const [result, setResult] = useState(null);
@@ -10,17 +10,17 @@ export function useWorkspaceResource(path) {
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    workspaceApi.read(path, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult({ path, generation, data });
+    load(path, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setResult({ path, load, generation, data });
     }, (error) => {
       if (controller.signal.aborted) return;
       if (error.status === 401) refreshSession();
-      setResult({ path, generation, error });
+      setResult({ path, load, generation, error });
     });
     return () => controller.abort();
-  }, [path, generation, refreshSession]);
+  }, [path, load, generation, refreshSession]);
 
-  const current = result?.path === path && result.generation === generation ? result : null;
+  const current = result?.path === path && result.load === load && result.generation === generation ? result : null;
   return { data: current?.data, error: current?.error, reload: () => setGeneration((value) => value + 1) };
 }
 

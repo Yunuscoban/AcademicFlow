@@ -7,6 +7,8 @@ import { HealthProvider } from './context/HealthContext.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { DirectoryPage } from './pages/DirectoryPage.jsx';
+import { MeetingRequestPage } from './pages/MeetingRequestPage.jsx';
+import { MeetingsPage } from './pages/MeetingsPage.jsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.jsx';
 import { ProjectFormPage } from './pages/ProjectFormPage.jsx';
 import { ProjectListPage } from './pages/ProjectListPage.jsx';
@@ -51,7 +53,7 @@ export default function App() {
   const { pathname } = useLocation();
   const main = useRef(null);
   const previousPath = useRef(pathname);
-  const workspace = /^\/(dashboard|projects|advisors|students)(?:\/|$)/.test(pathname);
+  const workspace = /^\/(dashboard|projects|advisors|students|meetings)(?:\/|$)/.test(pathname);
 
   useEffect(() => {
     if (pathname !== previousPath.current) {
@@ -89,11 +91,13 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardRedirect />} />
             <Route element={<WorkspaceLayout />}>
               <Route path="/projects" element={<ProjectListPage />} />
+              <Route path="/meetings" element={<MeetingsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
               <Route element={<RequireRole role="student" />}>
                 <Route path="/dashboard/student" element={<DashboardPage />} />
                 <Route path="/advisors" element={<DirectoryPage />} />
                 <Route path="/projects/new" element={<ProjectFormPage key="create" />} />
+                <Route path="/meetings/new" element={<MeetingRequestPage />} />
                 <Route path="/projects/:projectId/edit" element={<ProjectFormPage key="edit" edit />} />
               </Route>
               <Route element={<RequireRole role="advisor" />}>

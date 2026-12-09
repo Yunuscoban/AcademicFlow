@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { runMeetingScenarios } from './meetings.browser.js';
 import { runProjectScenarios } from './projects.browser.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -58,6 +59,29 @@ function createAdvisorFixture(env, account) {
     JSON.stringify({ fullName: account.name, email: account.email, password: account.password }));
 }
 
+function seedPastMeeting(env, projectId, startsAt, endsAt) {
+  const script = `
+    const assert = require('node:assert/strict');
+    const { readFileSync } = require('node:fs');
+    const { createDatabase } = require('./src/config/database');
+    assert(process.env.NODE_ENV === 'test' && process.env.DB_NAME === '${database}');
+    (async () => {
+      const connection = createDatabase();
+      try {
+        const fixture = JSON.parse(readFileSync(0, 'utf8'));
+        await connection.query(
+          "INSERT INTO meetings (project_id, starts_at, ends_at, status, created_at, updated_at) " +
+          "VALUES (:projectId, :startsAt, :endsAt, 'approved', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+          { replacements: { projectId: fixture.projectId, startsAt: new Date(fixture.startsAt), endsAt: new Date(fixture.endsAt) } },
+        );
+      } finally {
+        await connection.close();
+      }
+    })().catch(() => { console.error('Failed to seed an isolated past meeting.'); process.exitCode = 1; });
+  `;
+  compose(env, ['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-e', script], JSON.stringify({ projectId, startsAt, endsAt }));
+}
+
 function luminance(color) {
   const values = color.match(/[\d.]+/g).slice(0, 3).map((component) => Number(component) / 255)
     .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
@@ -95,7 +119,7 @@ async function checkLayout(page, name, screenshots) {
       )));
       await page.screenshot({
         path: join(screenshots, `${name}-${width}.png`), animations: 'allow',
-        fullPage: ['project-new', 'project-detail-advisor', 'project-revision-conflict'].includes(name),
+        fullPage: ['project-new', 'project-detail-advisor', 'project-revision-conflict', 'meeting-agenda', 'meeting-request'].includes(name),
       });
     }
   }
@@ -429,7 +453,7 @@ async function main() {
     createAdvisorFixture(env, advisor);
     createAdvisorFixture(env, secondAdvisor);
     context = await chromium.launchPersistentContext(profile, {
-      channel: 'chrome', headless: true, viewport: { width: 1440, height: 920 },
+      channel: 'chrome', headless: true, viewport: { width: 1440, height: 920 }, timezoneId: 'America/New_York',
     });
     await context.addInitScript(() => {
       Object.defineProperty(AbortSignal, 'any', { value: undefined });
@@ -444,6 +468,7 @@ async function main() {
     try {
       await runScenarios(context, base, screenshots);
       await runProjectScenarios(context, base, student, advisor, secondAdvisor, screenshots, checkLayout);
+      await runMeetingScenarios(context, base, student, advisor, screenshots, checkLayout, (...args) => seedPastMeeting(env, ...args));
     } catch (error) {
       console.error(`Recent auth responses: ${responses.slice(-12).join(', ')}`);
       throw error;

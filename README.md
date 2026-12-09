@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme listeleme, talep oluşturma ve durum değiştirme API'leri hazır. Görüşme ekranları ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı, proje çalışma alanı ve görüşme ajandası hazır.** Öğrenciler başvurularını takip eder ve etkin projeleri için görüşme ister. Danışmanlar başvuruları değerlendirir, proje ilerlemesini yönetir ve görüşme sonuçlarını kaydeder. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Geri bildirim yönetimi sonraki aşamadadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -70,7 +70,7 @@ Canlı ve veri içeren kurulumlarda şema düzeltmelerini yeni bir ileri migrati
 
 ### Görüşme şeması ve iş kuralları
 
-- `meetings` katılımcılarını `project_id` üzerinden okur. Zamanlar UTC olarak `DATETIME(3)` sütunlarında saklanır. API açık ofsetli ISO 8601 girdilerini doğrulanmış tarih nesnelerine dönüştürür. Arayüz bu zamanları `Europe/Istanbul` saat diliminde gösterecek.
+- `meetings` katılımcılarını `project_id` üzerinden okur. Zamanlar UTC olarak `DATETIME(3)` sütunlarında saklanır. API açık ofsetli ISO 8601 girdilerini doğrulanmış tarih nesnelerine dönüştürür. Arayüz giriş ve gösterim için `Europe/Istanbul` kullanır.
 - Öğrenci etkin projesinde gelecekte başlayacak bir aralık için talep açar. `pending` talepler yer ayırmaz. Talep ve onay işlemleri, hem öğrencinin hem danışmanın tüm projelerindeki `approved` görüşmeleri kontrol eder. Aralık bitişi hariç tutulduğu için bitiş ve sonraki başlangıç aynı an olabilir.
 - Görüşme yazımları önce proje satırını, sonra katılımcıları artan kimlik sırasıyla kilitler. Anahtarlı proje başvurusu, `project_submissions` yazımından önce iki katılımcıyı aynı sırayla kilitler. Böylece yabancı anahtarın öğrenci satırına aldığı örtük kilit sıralamayı bozmaz. Çakışma sorgusu ve görüşme yazımı aynı `READ COMMITTED` işlemi içindedir. [MySQL işlem izolasyonu](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [InnoDB yazma kilitleri](https://dev.mysql.com/doc/refman/8.4/en/innodb-locks-set.html)
 - Görüşme servisi, eksik veya nesne olmayan girdiyi ve izinli metin kodu taşımayan `action` değerini `400 VALIDATION_ERROR` ile reddeder. Takvim, durum geçişleri ve görünür Unicode metin denetimi için görüşme servisini kullan. Doğrudan SQL yazımları yapısal kısıtlara ve daha dar metin kontrollerine tabidir.
@@ -109,6 +109,8 @@ npm.cmd run test:browser --prefix frontend
 ```
 
 Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
+
+Koşum, proje akışlarının ardından görüşme talebi, onay, ret, iptal ve sonuç kaydını sınar. Chrome `America/New_York` saat dilimindeyken İstanbul tarih ve saatleri, kayıp yazma yanıtları, depolama hataları ve birden fazla sayfaya yayılan haftalık ajanda doğrulanır. Windows PowerShell'de ekran görüntüleri için komuttan önce `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarlanabilir. Görüntüler `.cache/academicflow-screens-*` altında tutulur.
 
 Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı tarayıcıya ulaşmayan başvuru, düzenleme sırasında değişen proje durumu, liste işlemlerinden sonraki klavye odağı ve form kenarlığı kontrastı sınanır. Ekran görüntüsü almak için çalıştırmadan önce PowerShell'de `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarla. Yazı tipleri ve sonlu animasyonlar tamamlandıktan sonra 360, 768 ve 1440 piksel genişliklerde alınan görüntüler `.cache/academicflow-screens-*` altında saklanır. Tarayıcı senaryoları örnek hesapları kullanır.
 
@@ -201,6 +203,13 @@ Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değer
 DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdeyi en fazla 64 KiB ile denetler. Bu sınırı aşan gövde `413 BODY_TOO_LARGE`, sınır içindeki boş olmayan gövde `400 UNEXPECTED_BODY` döndürür. Gzip ve diğer desteklenmeyen içerik kodlamalarına sahip gövdeler boyut kontrolünden önce `415 UNSUPPORTED_BODY` ile reddedilir. Sıkıştırılmış veri açılmaz. Gövdesiz istek `204` ile tamamlanır.
 
 Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+
+## Görüşme ajandası
+
+- `/meetings` iki role açıktır. Haftalık görünüm görüşmeleri İstanbul'daki başlangıç gününe yerleştirir. Dar ekranda günler dikey olarak sıralanır. Arayüz gerekli API sayfalarını okuyup haftayı tamamlar. Tüm kayıtlar görünümü proje ve durum filtrelerini ve sayfa numarasını sunucuya iletir.
+- Öğrenciler `/meetings/new` veya etkin proje detayından talep açabilir. Form İstanbul saatini açık ofsetli ISO 8601'e çevirir ve desteklenmeyen tarihleri ilgili alanda bildirir. Sonucu belirsiz bir talebin anahtarı ve içeriği, öğrenciye özel bir `sessionStorage` kaydında aynı sekme için korunur. Depolama geri geldiğinde form, pencere yeniden odaklandığında veya gönderim denendiğinde eski talebi bulur. Gönderim kullanıcının onayını bekler ve yeni taslak ayrı kalır. Anahtarın saklandığı doğrulanınca istek gönderilir. Başarılı veya kesin olarak reddedilmiş taleplerin tekrar kaydı temizlenir.
+- Görüşme ayrıntısı rol ve duruma uygun işlemleri, karar gerekçesini ve sonucu gösterir. Görüşme bitişi geçince, açık diyalogdaki tamamlama seçeneği güncellenir. Durum isteği belirsiz veya çakışmalıysa arayüz proje filtreli listeden güncel kaydı arar. Seçili işlem geçersiz hale gelirse odak diyalog başlığına taşınır. Kullanıcının kararı otomatik tekrarlanmaz. Ajandadaki çakışma işareti yüklenen takvim kayıtlarına dayanır. Sunucu tüm yetkili katılımcı kayıtlarında çakışmayı kontrol eder.
+- Genel bakış en yakın onaylı görüşmeyi ve bekleyen talep sayısını API'den alır. Proje detayı ilgili görüşme geçmişine bağlantı verir.
 
 ## Görüşme listeleme API'si
 

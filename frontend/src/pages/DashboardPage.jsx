@@ -1,8 +1,10 @@
 import { Link } from 'react-router';
+import { loadUpcomingMeeting } from '../api/meetings.js';
 import { NewProjectLink, ProjectEmptyState, ProjectTable, WorkspaceHeading, WorkspaceState } from '../components/Workspace.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { roleLabels } from '../routes/paths.js';
 import { projectQuery } from '../workspace/projects.js';
+import { istanbulDay, meetingDate, meetingQuery, timeRange } from '../workspace/meetings.js';
 import { useWorkspaceResource } from '../workspace/useWorkspace.js';
 
 export function DashboardPage() {
@@ -13,6 +15,8 @@ export function DashboardPage() {
   const queueLink = `/projects${projectQuery({ status: queueStatus })}`;
   const queue = useWorkspaceResource(data?.meta.total > 0 ? `/projects${projectQuery({ status: queueStatus, pageSize: 1 })}` : null);
   const queueTotal = queue.data?.meta.total;
+  const upcoming = useWorkspaceResource('upcoming', loadUpcomingMeeting);
+  const waiting = useWorkspaceResource('/meetings?status=pending&pageSize=1');
 
   return (
     <>
@@ -41,6 +45,23 @@ export function DashboardPage() {
         {!data ? <WorkspaceState error={error} reload={reload} pending={!error} />
           : data.data.length ? <ProjectTable projects={data.data} role={user.role} />
             : <ProjectEmptyState role={user.role} />}
+      </section>
+      <section className="workspace-section meeting-overview" aria-labelledby="meeting-overview-title">
+        <div className="workspace-section-heading">
+          <h2 id="meeting-overview-title">Görüşme ajandası</h2>
+          <Link className="workspace-link" to="/meetings">Ajandayı aç <span aria-hidden="true">↗</span></Link>
+        </div>
+        {upcoming.error ? <WorkspaceState error={upcoming.error} reload={upcoming.reload} /> : upcoming.data === undefined
+          ? <p role="status">Yaklaşan görüşme yükleniyor…</p> : upcoming.data ? (
+            <p><time dateTime={upcoming.data.startsAt}>{meetingDate(upcoming.data.startsAt)} · {timeRange(upcoming.data)}</time> ·{' '}
+              <Link className="workspace-link" to={`/meetings${meetingQuery({ status: 'approved', week: istanbulDay(upcoming.data.startsAt) })}`}>{upcoming.data.project.title}</Link>
+            </p>
+          ) : <p>Yaklaşan onaylı görüşme yok.</p>}
+        {waiting.error ? <WorkspaceState error={waiting.error} reload={waiting.reload} /> : waiting.data?.meta.total > 0 && (
+          <Link className="workspace-link" to={`/meetings${meetingQuery({ status: 'pending', view: 'list' })}`}>
+            {waiting.data.meta.total} {student ? 'onay bekleyen talep' : 'incelenecek görüşme talebi'}
+          </Link>
+        )}
       </section>
       <section className="workspace-section workspace-account" aria-labelledby="account-title">
         <h2 id="account-title">Hesap bilgileri</h2>

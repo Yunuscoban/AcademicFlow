@@ -1,6 +1,6 @@
 import { requestJson } from './http.js';
 
-class WorkspaceError extends Error {
+export class WorkspaceError extends Error {
   constructor(code, status = 0) {
     super(code);
     this.code = code;
@@ -24,6 +24,7 @@ export const projectPath = (id) => `/projects/${encodeURIComponent(id)}`;
 
 export const workspaceApi = {
   read: (path, signal) => request(path, { signal }),
+  send: request,
   create: (body, key, signal) => request('/projects', {
     method: 'POST', body, headers: { 'Idempotency-Key': key }, signal,
   }),

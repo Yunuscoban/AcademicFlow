@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **10 Aralık 2026**. Aşama **görüşme yönetimi REST API'si**.
+Son güncelleme **10 Aralık 2026**. Aşama **görüşme yönetimi arayüzü**.
 
 ## 1. Hedef ve iş akışları
 
@@ -135,10 +135,11 @@ Yeni talep anahtarı görüşme satırında saklanır. Proje kilidi altında ayn
 | Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, parola görünürlüğü ve başarılı girişte role uygun panel. Kayıt tamamlandığında giriş ekranı açılır. |
 | Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Hesap bilgileri, gerçek API'den son projeler ve role göre ortak gezinme. |
 | Proje listesi | `/projects` | Arama, durum ve tür filtreleri, sayfa kontrolleri, yeni proje bağlantısı. Filtreler adres çubuğuna yansır. |
-| Proje detayı | `/projects/:projectId` | Durum, ilerleme, katılımcılar, karar gerekçesi ve yetkiye uygun işlemler. Görüşme ve geri bildirim alanları planlandı. |
+| Proje detayı | `/projects/:projectId` | Durum, ilerleme, katılımcılar, karar gerekçesi ve yetkiye uygun işlemler. Projenin görüşme geçmişine ve etkin öğrenci projesinden talep formuna bağlantı. Geri bildirim alanı planlandı. |
 | Proje ekleme ve düzenleme | `/projects/new`, `/projects/:projectId/edit` | Öğrenci için danışman seçimi ve alan doğrulaması. Uygun projeyi silmede onay adımı. |
 | Danışman ve öğrenci dizinleri | `/advisors`, `/students` | Öğrenci atanabilir danışmanları, danışman kendi etkin ve tamamlanmış projelerindeki öğrencileri görür. |
-| Görüşmeler | `/meetings` | Geçmiş ve yaklaşan görüşmeler, duruma göre onay, ret, iptal ve sonuç işlemleri. |
+| Görüşmeler | `/meetings` | Haftalık takvim, mobil ajanda, proje ve durum filtreli sayfalı geçmiş. Ayrıntıda onay, ret, iptal ve sonuç işlemleri. |
+| Görüşme talebi | `/meetings/new` | Öğrenci için etkin proje, İstanbul saatiyle başlangıç ve bitiş ve isteğe bağlı not. Belirsiz yanıtta aynı anahtar ve içerikle güvenli tekrar. |
 
 React Context oturumu ilk açılışta, girişten sonra ve doğrulanmış panel aktifken `GET /api/auth/me` üzerinden kontrol eder. Geçici ağ veya sunucu hatasında, bağlantı geri geldiğinde en fazla bir kontrol başlatılır. Çıkış bekleyen kontrolü iptal eder. React Router doğrulanmış role göre ekranı açar. `401` oturumun kaybı olarak işlenir. `403` ve bağlantı sorunları ayrı hata durumlarıdır. Korumalı API uçlarının yetki kararı sunucuda kalır. Metinler Türkçedir ve ikinci dil temel gereksinimler tamamlandıktan sonra ele alınır.
 
@@ -209,6 +210,7 @@ Teslim adı `OgrenciNo_AdSoyad_BMB315.zip`. Paket, kaynak kodu, çalışır `.gi
 | Düşük öncelik. Görüşme metni için MySQL `TRIM` kontrolü servis ile aynı Unicode kapsamına sahip değil. | Ham yazımların ihtiyaçlarını değerlendir. Örneğin sıfır genişlikli karakterlerden oluşan bir gerekçeyi servis reddederken SQL kısıtı kabul edebilir. Gerekirse mevcut verilerle uyumlu ayrı bir ileri migration planla. |
 | Düşük öncelik. Görüşme çakışma sorgusundaki JOIN ve öğrenci/danışman `OR` koşulu büyük veriyle işlem süresini uzatabilir. | Temsilî veriyle `EXPLAIN ANALYZE` çalıştır. Satır taramasını ve katılımcı kilitlerinin tutulma süresini ölç. Sonuca göre sorgu veya indeks değişikliğini değerlendir. |
 | Tekil görüşme okuma. | Durum güncellemesinin yanıtı kaybolduğunda güncel kaydı doğrudan alabilmek için `GET /api/meetings/:meetingId` ucunu değerlendir. Proje sahipliği ve yetki dışı kayıtlar için mevcut `404` politikası korunmalı. |
+| Görüşme API'sinde tarih aralığı filtresi yok. | Haftalık ajanda başlangıç gününe göre gerekli API sayfalarını okuyor. Veri hacmi büyüdüğünde yetki kapsamını ve takvim tamlığını koruyan bir tarih aralığı filtresini değerlendir. |
 | Oturum çerezi yerel HTTP ve HTTPS ortamlarında farklı davranır. | Yerel Compose ve HTTPS ayarlarını açıkça ayır. Origin, çerez bayrakları ve çıkışı iki yapılandırmada doğrula. |
 | Çıkış sonrası kopyalanmış JWT, süresi dolana kadar geçerli kalır. | Sunucu tarafı oturum iptali değerlendirmesi ayrı takip konusu. |
 | Açık kayıt e-posta sahipliğini doğrulamıyor. | E-posta doğrulaması ve danışman hesabı çakışması ayrı takip konusu. |
@@ -259,3 +261,11 @@ Görev 008 görsel iyileştirmesiyle genel bakış başlığı ve eylemleri ilk 
 **Görev 010 denetim düzeltmesi.** Talep ve onay işlemleri çakışma sorgusundan sonra saati yeniden doğruluyor. İzole MySQL'de başlangıçtan 1 ms önce yazımın gerçekleştiği, başlangıç anında ve 1 ms sonrasında yazımın reddedildiği doğrulandı. Kaydedilmiş talep başlangıç geçtikten sonra aynı anahtarla okunabildi. 248 backend ve 24 frontend testi, üretim derlemesi ve `git diff --check` geçti.
 
 **Görev 010 yerel dağıtım.** MySQL yedeği DPAPI ile şifrelendi ve dosyadan tekrar okunarak SHA-256 özeti doğrulandı. Compose uygulaması yeniden derlendi ve `meeting-request-key` dahil yedi migration `up` durumunda doğrulandı. Mevcut kayıtlar ve MySQL volume'u korundu. İki servis sağlıklı ve `/api/health` HTTP 200 döndürdü.
+
+**Görev 011.** Haftalık takvim, mobil ajanda, sayfalı görüşme geçmişi ve öğrenci talep formu mevcut API'lere bağlandı. Genel bakış ve proje detayı görüşmelerle bütünleşti. 248 backend, 33 frontend, izole MySQL ve Chrome testleri geçti. Chrome'da kayıp talep ve durum yanıtları, aynı anahtarla yeniden gönderim, depolama engeli ve kota, geçersiz işlem, 51 kayıtlı hafta, filtreler, sayfalama ve klavye odağı doğrulandı. 360, 768 ve 1440 piksel ekran görüntüleri `.cache/academicflow-screens-ihFU5B` altında. Üretim derlemesi, ayrı Compose projesinde servis sağlığı, `actionlint` ve `git diff --check` geçti.
+
+**Görev 011 denetim düzeltmeleri.** Depolama erişimi geri geldiğinde form mevcut talebi ve anahtarı yeni taslağı silmeden kurtarıyor. `409` sonrası işlem geçersizleştiğinde odak diyalog başlığına, kapanışta güncel liste öğesine dönüyor. Açık diyalog bitiş anından hemen sonra tamamlama seçeneğini gösteriyor. Desteklenmeyen tarih ve ofsetler alan hatası olarak bildiriliyor. 248 backend ve 35 frontend testi, üretim derlemesi ve `git diff --check` geçti. Dört regresyon gerçek Chrome ve izole Compose/MySQL üzerinde doğrulandı.
+
+**Görev 011 son odak düzeltmesi.** Gerçek Chrome ve izole MySQL testinde `MEETING_TIME_CONFLICT` sonrası odak yeniden etkinleşen onay düğmesine, `INVALID_MEETING_STATE` sonrası diyalog başlığına döndü. Her iki senaryoda Escape ile ilgili liste öğesine dönüş doğrulandı. 35 frontend testi, üretim derlemesi ve `git diff --check` geçti.
+
+**Görev 011 liste yenilenirken odak.** Diyalog kapatıldığında liste yükleniyorsa sonuç başlığı geçici odak noktası. Görüşme döndüğünde ve odak hâlâ başlıktaysa ilgili öğe odaklanıyor. Görüşme filtre dışında kalırsa odak başlıkta kalıyor. Gerçek Chrome ve izole MySQL, iki `409` senaryosunu hızlı ve gecikmeli yanıtlarla ve kullanıcının başka bir öğeye geçmesiyle birlikte doğruladı.
