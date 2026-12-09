@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **8 Aralık 2026**. Aşama **görüşme veritabanı ve iş kuralları**.
+Son güncelleme **9 Aralık 2026**. Aşama **görüşme listeleme API'si**.
 
 ## 1. Hedef ve iş akışları
 
@@ -103,13 +103,15 @@ Tüm yollar `/api` önekini kullanır. Yol kimlikleri pozitif tam sayıdır. Ba�
 | PATCH | `/projects/:projectId/tracking` | Atanmış danışman proje kararı, ilerleme veya tamamlama işlemini yapar. Onay ve ret için `expectedRevision` gerekir. | 200 |
 | GET | `/projects/:projectId/feedback` | Yalnız projedeki öğrenci veya danışman. | 200 |
 | POST | `/projects/:projectId/feedback` | Atanmış danışman etkin projeye geri bildirim yazar. | 201 |
-| GET | `/meetings` | Kullanıcı kendi projelerindeki görüşmeleri listeler. İsteğe bağlı proje ve durum filtresi. | 200 |
+| GET | `/meetings` | Öğrenci kendi projelerindeki, danışman kendisine atanan projelerdeki görüşmeleri listeler. İsteğe bağlı `projectId`, `status`, `page` ve `pageSize`. | 200 |
 | POST | `/projects/:projectId/meetings` | Öğrenci kendi etkin projesi için görüşme ister. | 201 |
 | PATCH | `/meetings/:meetingId/status` | İlgili danışman onay, ret, iptal veya sonuç girer. İlgili öğrenci kurala göre iptal eder. | 200 |
 
 Ana listede `q` ile başlık araması, `type` ve `status` ile birleştirilebilir filtreleme, `page` ve `pageSize` ile sayfalama kullanılır. Varsayılan sayfa boyutu 10, üst sınır 50'dir. Sıra `created_at DESC, id DESC` olur. `total`, rol kapsamı, arama ve filtre uygulanmış kayıt sayısıdır. Arama dizisi, sorgu değerleri ve sıralama sunucuda denetlenir.
 
 Başlık araması, bağlanan sorgu değeriyle düz alt dize eşleşmesi yapar. Liste ve toplam, `REPEATABLE READ` transaction'ında aynı MySQL görünümünden okunur. Danışman dizini mevcut `advisor` hesaplarını, öğrenci dizini danışmana atanmış `active` veya `completed` projelerdeki tekil öğrencileri döndürür. Yeniden gönderim ve danışman takibindeki eylemler gövdede `action` ile belirtilir. `approve` için karar notu isteğe bağlı, `reject` için zorunludur. [İstek ve yanıt sözleşmesi](README.md#proje-ve-danışman-apisi) · [MySQL transaction izolasyonu](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html)
+
+Görüşmeler `starts_at DESC, id DESC` sırasındadır. Sayfa varsayılanları 1 ve 10, sayfa boyutu üst sınırı 50'dir. Liste ve toplam, `REPEATABLE READ` işleminde aynı proje sahipliği ve filtre koşullarını kullanır. Yetki dışındaki ve bulunmayan `projectId` filtreleri `200` ve boş liste döndürür. Zamanlar ISO 8601 UTC olarak serileştirilir. Proje özeti `id` ve `title` içerir. [Görüşme listeleme sözleşmesi](README.md#görüşme-listeleme-apisi)
 
 | Kod | Kullanım |
 |---|---|
@@ -162,12 +164,12 @@ Liste filtreleri ve sayfa bilgisi URL'ye yazılır. Önceki okuma istekleri gezi
 | Değerlendirme | Doğrulanabilir kabul kriteri | Durum |
 |---|---|---|
 | Ön yüz ve kullanılabilirlik (15) | Giriş, proje listesi, proje detayı ve proje ekleme/düzenleme ekranları rol senaryolarıyla çalışır. Semantik HTML, klavye ve üç ekran boyutu kontrol edilir. En az birden fazla sayfalık test verisinde arama, tür ve durum filtreleri beraber çalışır. Sayfa geçişinde kayıt veya sıra kaybı olmaz. | Giriş, kayıt, paneller, proje listesi, form, detay ve dizin akışları Chrome'da doğrulandı. Filtreler ve sayfa geçişi 12 test projesiyle sınandı. 360, 768 ve 1440 pikselde ekranlar incelendi. |
-| REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Sağlık ve kimlik doğrulamaya sekiz proje ve dizin işlemi eklendi. 13 işlem mevcut. Yeni işlemler Supertest ve doğrudan HTTP üzerinden doğrulandı. |
+| REST API (15) | En az 8 çalışan uç dokümante edilir. Supertest, GET, POST, PATCH ve DELETE ile 200, 201, 204, 400, 401, 403 ve 404 yanıtlarını doğrular. 204 gövdesi boştur. Uygulanmış 409 ve 429 durumları da sınanır. | Sağlık, kimlik, proje, dizin ve görüşme listeleme dahil 14 işlem mevcut. Görüşme listesi Supertest ve izole Compose ortamında doğrudan HTTP üzerinden doğrulandı. |
 | Veritabanı ve ilişkiler (15) | Temiz MySQL şemasında migration ile en az 3 ilişkili tablo oluşur. FK ihlali ve yinelenen e-posta veri tabanında reddedilir. Projenin öğrenci, danışman, görüşme ve geri bildirim ilişkileri geçerli kayıtlarla doğrulanır. | `users`, `projects` ve `meetings` arasındaki ilişkiler ve kısıtlar gerçek MySQL'de doğrulandı. Görüşme migration'ı temiz şemada ve mevcut kayıtlarla sınandı. Geri bildirim tablosu planlandı. |
-| Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu, rol denetimi ve proje kapsamı doğrulandı. Görüşme yazımlarında rol ve proje sahipliği servis düzeyinde sınandı. Görüşme uçları planlandı. |
+| Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu, rol denetimi ve proje kapsamı doğrulandı. Görüşme listesinde rol ve proje sahipliği HTTP üzerinden, görüşme yazımlarında ise servis düzeyinde sınandı. |
 | Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Kimlik ve proje API'lerinde girdi, Origin ve oturum kapsamı doğrulandı. Proje yanıtlarının alan listeleri ve bağlı arama değerleri gerçek MySQL'de sınandı. Kalan ekran ve teslim denetimleri planlandı. |
 | Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde üretim frontend'i, gerçek MySQL, tarayıcı kaydı ve iki rolün girişi doğrulandı. |
-| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 203 backend Jest/Supertest ve 24 frontend Node.js testi geçti. İzole MySQL'de eşzamanlı başvuru, görüşme talebi ve onayı, proje tamamlama ve migration'lar sınandı. |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 227 backend Jest/Supertest ve 24 frontend Node.js testi geçti. İzole MySQL'de görüşme listeleme, eşzamanlı başvuru, görüşme talebi ve onayı, proje tamamlama ve migration'lar sınandı. |
 | Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Sekiz commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
 | README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Kurulum, çalışma, test ve yapay zekâ kullanımı belgelendi. Uygulama ekran görüntüleri ve teslim denetimi planlandı. |
 
@@ -246,3 +248,5 @@ Görev 008 görsel iyileştirmesiyle genel bakış başlığı ve eylemleri ilk 
 **Görev 009 denetim düzeltmeleri.** Anahtarlı başvuru ve görüşme işlemleri katılımcıları aynı sırada kilitliyor. Öğrenci ve danışman kimliğinin önce geldiği iki sırada da başvurunun görüşme talebi ve onayıyla çakışması izole MySQL'de sınandı. Aynı anahtarla güvenli tekrar ve önceki danışman silindikten sonra çalışmaya devam eden tekrar yanıtı doğrulandı. Görüşme girdisi ve `action` doğrulamaları geçersiz işlemleri transaction açmadan durduruyor. 203 backend ve 24 frontend testi, izole MySQL entegrasyonu, üretim derlemesi ve `git diff --check` geçti.
 
 **Görev 009 yerel dağıtım.** DPAPI ile şifrelenen MySQL yedeğinin bütünlüğü doğrulandı. Güncel Compose uygulaması başlatıldı ve `meetings` dahil altı migration `up` durumunda doğrulandı. Mevcut kayıtlar ve MySQL volume'u korundu. İki servis sağlıklı ve `/api/health` HTTP 200 döndürüyor.
+
+**Görev 010A.** `GET /api/meetings` için oturum ve rol denetimi, proje sahipliği, birleştirilebilir filtreler ve sayfalama eklendi. Supertest hatalı sorguları ve yetki sınırlarını doğruladı. İzole MySQL ve gerçek HTTP üzerinden iki rolün filtreli toplamları, UTC zamanları, eşit başlangıçlı kayıtların sırası ve boş sayfalar sınandı. 227 backend ve 24 frontend testi ile `git diff --check` geçti. Görüşme yazma uçları ve arayüzü sonraki aşamada.

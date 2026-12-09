@@ -4,6 +4,11 @@ const { isMeetingDate, isMeetingNote, readMeetingInput, invalidMeetingInput } = 
 const { lockProjectParticipants } = require('./project-participants');
 
 const allowedRoles = { approve: ['advisor'], reject: ['advisor'], cancel: ['student', 'advisor'], complete: ['advisor'] };
+const listAttributes = ['id', 'projectId', 'startsAt', 'endsAt', 'status', 'requestNote', 'decisionNote', 'outcome', 'createdAt', 'updatedAt'];
+
+function projectOwnership(actor) {
+  return actor.role === 'student' ? { studentId: actor.id } : { advisorId: actor.id };
+}
 
 function notFound() {
   return new HttpError(404, 'MEETING_NOT_FOUND', 'Görüşme bulunamadı.');
@@ -35,9 +40,27 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
   const database = Meeting.sequelize;
   const isolation = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 
+  async function list(actor, { projectId, status, page, pageSize }) {
+    requireRole(actor, ['student', 'advisor']);
+    const where = {};
+    if (projectId !== undefined) where.projectId = projectId;
+    if (status !== undefined) where.status = status;
+
+    const { rows, count } = await database.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ },
+      (transaction) => Meeting.findAndCountAll({
+        attributes: listAttributes,
+        where,
+        include: [{ association: 'project', attributes: ['id', 'title'], required: true, where: projectOwnership(actor) }],
+        order: [['startsAt', 'DESC'], ['id', 'DESC']],
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        transaction,
+      }));
+    return { data: rows, meta: { page, pageSize, total: count } };
+  }
+
   async function lockProject(actor, projectId, transaction) {
-    const ownership = actor.role === 'student' ? { studentId: actor.id } : { advisorId: actor.id };
-    const project = await Project.findOne({ where: { id: projectId, ...ownership }, transaction, lock: transaction.LOCK.UPDATE });
+    const project = await Project.findOne({ where: { id: projectId, ...projectOwnership(actor) }, transaction, lock: transaction.LOCK.UPDATE });
     if (!project) return null;
 
     // All writes lock the project, then its two participants in ascending ID order.
@@ -124,7 +147,7 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
     });
   }
 
-  return { request, updateStatus };
+  return { list, request, updateStatus };
 }
 
 module.exports = { createMeetingService };

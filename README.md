@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme şeması ve iş kuralları backend'de hazır. Görüşme API'si, ekranları ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme şeması, iş kuralları ve `GET /api/meetings` listeleme ucu backend'de hazır. Görüşme yazma uçları, ekranları ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -98,7 +98,7 @@ Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlar
 npm.cmd run test:mysql --prefix backend
 ```
 
-Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme servisi testleri gerçek MySQL üzerinde iki katılımcı rolünde paralel onayları, bitiş sınırını ve proje tamamlama yarışını sınar. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme testleri, iki rol için liste kapsamını ve sayfalamayı HTTP üzerinden, paralel onayları ve zaman sınırlarını servis üzerinden sınar. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
 
 Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
 
@@ -198,7 +198,16 @@ Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değer
 
 DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdeyi en fazla 64 KiB ile denetler. Bu sınırı aşan gövde `413 BODY_TOO_LARGE`, sınır içindeki boş olmayan gövde `400 UNEXPECTED_BODY` döndürür. Gzip ve diğer desteklenmeyen içerik kodlamalarına sahip gövdeler boyut kontrolünden önce `415 UNSUPPORTED_BODY` ile reddedilir. Sıkıştırılmış veri açılmaz. Gövdesiz istek `204` ile tamamlanır.
 
-Yalnız `GET /api/projects` sorgu parametresi kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+
+## Görüşme listeleme API'si
+
+`GET /api/meetings` oturum çerezi gerektirir. Öğrenci kendi projelerine, danışman kendisine atanan projelere bağlı görüşmeleri görür. Yetki dışındaki ve bulunmayan proje filtresi aynı boş sonucu döndürür.
+
+- İsteğe bağlı `projectId` ve `status` filtreleri beraber kullanılabilir. Durum değerleri `pending`, `approved`, `rejected`, `cancelled` ve `completed`.
+- `page` varsayılanı 1, `pageSize` varsayılanı 10 ve üst sınırı 50. Sonuçlar `startsAt DESC, id DESC` sırasındadır. `total`, yetki kapsamına ve filtrelere uyan tüm kayıtların sayısıdır.
+- `200` yanıtı `{ data, meta: { page, pageSize, total } }` biçimindedir. Görüşme kaydı kimliği, proje kimliğini, durumu, UTC zamanlarını, notları ve sonucu içerir. İç içe `project` alanında `id` ve `title` bulunur.
+- Hatalı, bilinmeyen veya tekrarlanan sorgu parametreleri `400 VALIDATION_ERROR` döndürür. Oturum yoksa `401`, rol uygun değilse `403` döner.
 
 ## Yapay zekâ kullanımı
 

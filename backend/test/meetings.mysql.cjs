@@ -3,6 +3,7 @@ const { spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const { test } = require('node:test');
 
+const origin = 'http://127.0.0.1:3000';
 const schema = 'academicflow_auth_test';
 const migration = '20261208000200-create-meetings.js';
 const at = (day, hour) => new Date(Date.UTC(2035, 2, day, hour));
@@ -29,7 +30,8 @@ test('meeting workflow on isolated MySQL', async (t) => {
     let time = at(1, 0);
     const service = createMeetingService({ Meeting, Project, User }, { now: () => time });
     const projects = createProjectService(Project, User, Meeting);
-    const passwordHash = await require('bcrypt').hash(randomBytes(32).toString('hex'), 12);
+    const password = randomBytes(32).toString('hex');
+    const passwordHash = await require('bcrypt').hash(password, 12);
     const account = (name, role) => User.create({ fullName: name, email: `meeting-${name}@example.test`, role, passwordHash });
     const student = await account('student', 'student');
     const otherStudent = await account('other-student', 'student');
@@ -293,6 +295,82 @@ test('meeting workflow on isolated MySQL', async (t) => {
       assert.deepEqual(await read('SELECT * FROM meetings ORDER BY id'), records);
       assert.deepEqual(await read('SELECT name FROM SequelizeMeta ORDER BY name'), metadata);
       assert.deepEqual(await read('SHOW CREATE TABLE meetings'), definition);
+    });
+
+    await t.test('GET meeting lists apply ownership before counting, filtering and paging', async () => {
+      async function signIn(actor) {
+        const response = await fetch(`${origin}/api/auth/login`, {
+          method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: actor.email, password }), signal: AbortSignal.timeout(8000),
+        });
+        assert.equal(response.status, 200);
+        const cookie = response.headers.getSetCookie()[0]?.split(';')[0];
+        assert(cookie);
+        return cookie;
+      }
+
+      async function list(cookie, query = '') {
+        const response = await fetch(`${origin}/api/meetings${query}`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(8000) });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        return response.json();
+      }
+
+      // Separate participants keep the API paging fixture independent of earlier workflow tests.
+      const owner = await account('list-owner', 'student');
+      const peer = await account('list-peer', 'student');
+      const assignee = await account('list-assignee', 'advisor');
+      const otherAssignee = await account('list-other-assignee', 'advisor');
+      const shared = await project(owner, assignee);
+      const ownerOnly = await project(owner, otherAssignee);
+      const assigneeOnly = await project(peer, assignee);
+      const hidden = await project(peer, otherAssignee);
+      const early = await Meeting.create({ projectId: shared.id, ...slot(3) });
+      const tied = { startsAt: new Date('2035-03-05T12:00:00.123+03:00'), endsAt: at(5, 10) };
+      const latest = await Meeting.create({ projectId: shared.id, ...tied });
+      const completion = await Meeting.create({ projectId: shared.id, ...slot(4), status: 'completed', outcome: 'Sonuç kaydedildi.' });
+      const higherId = await Meeting.create({ projectId: shared.id, ...tied, requestNote: 'Tez taslağı' });
+      const ownerMeeting = await Meeting.create({ projectId: ownerOnly.id, ...slot(6), status: 'cancelled' });
+      const advisorMeeting = await Meeting.create({ projectId: assigneeOnly.id, ...slot(6), status: 'approved' });
+      await Meeting.create({ projectId: hidden.id, ...slot(7), status: 'rejected', decisionNote: 'Başka projeye ait gerekçe' });
+
+      const ownerCookie = await signIn(owner);
+      const assigneeCookie = await signIn(assignee);
+      const ownerList = await list(ownerCookie);
+      const assigneeList = await list(assigneeCookie);
+      assert.deepEqual(ownerList.meta, { page: 1, pageSize: 10, total: 5 });
+      assert.deepEqual(assigneeList.meta, ownerList.meta);
+      assert.deepEqual(ownerList.data.map(({ id }) => id), [ownerMeeting.id, higherId.id, latest.id, completion.id, early.id]);
+      assert.deepEqual(assigneeList.data.map(({ id }) => id), [advisorMeeting.id, higherId.id, latest.id, completion.id, early.id]);
+
+      const row = ownerList.data[1];
+      assert.deepEqual(Object.keys(row).sort(), ['id', 'projectId', 'startsAt', 'endsAt', 'status', 'requestNote', 'decisionNote', 'outcome', 'createdAt', 'updatedAt', 'project'].sort());
+      assert.deepEqual(row.project, { id: shared.id, title: shared.title });
+      assert.equal(row.startsAt, '2035-03-05T09:00:00.123Z');
+      assert.equal(row.requestNote, 'Tez taslağı');
+      assert.equal(ownerList.data[3].outcome, completion.outcome);
+
+      for (const cookie of [ownerCookie, assigneeCookie]) {
+        const filter = `?projectId=${shared.id}&status=pending&pageSize=1`;
+        for (const [index, expected] of [higherId, latest, early, null].entries()) {
+          const page = index + 1;
+          const result = await list(cookie, `${filter}&page=${page}`);
+          assert.deepEqual(result.meta, { page, pageSize: 1, total: 3 });
+          assert.deepEqual(result.data.map(({ id }) => id), expected ? [expected.id] : []);
+        }
+        const hiddenResult = await list(cookie, `?projectId=${hidden.id}`);
+        const missingResult = await list(cookie, '?projectId=4294967295');
+        assert.deepEqual(hiddenResult, { data: [], meta: { page: 1, pageSize: 10, total: 0 } });
+        assert.deepEqual(hiddenResult, missingResult);
+      }
+
+      const unauthorized = await fetch(`${origin}/api/meetings`, { signal: AbortSignal.timeout(8000) });
+      assert.equal(unauthorized.status, 401);
+      const invalid = await fetch(`${origin}/api/meetings?status=pending&status=approved`, {
+        headers: { Cookie: ownerCookie }, signal: AbortSignal.timeout(8000),
+      });
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).error.code, 'VALIDATION_ERROR');
     });
   } finally {
     await database.close();

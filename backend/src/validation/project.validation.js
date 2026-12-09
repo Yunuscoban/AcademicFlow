@@ -1,10 +1,10 @@
 const { HttpError } = require('../errors/http-error');
 const { isVisibleText } = require('./text.validation');
+const { maxId, readQuery: readAllowedQuery, readPositiveInteger, readPagination } = require('./query.validation');
 
 const projectTypes = ['thesis', 'graduation_project'];
 const projectStatuses = ['pending', 'active', 'rejected', 'completed'];
 const textLimits = { title: 200, description: 5000, decisionNote: 2000 };
-const maxId = 4294967295;
 const maxRevision = 4294967295;
 const editableFields = ['title', 'description', 'type', 'advisorId'];
 const listFields = ['q', 'type', 'status', 'page', 'pageSize'];
@@ -24,11 +24,8 @@ function allowFields(input, fields) {
   }
 }
 
-function positiveInteger(value, max = maxId) {
-  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value)) throw invalidRequest();
-  const number = Number(value);
-  if (number < 1 || number > max) throw invalidRequest();
-  return number;
+function readProjectId(value) {
+  return readPositiveInteger(value, maxId, invalidRequest);
 }
 
 function readAdvisorId(value) {
@@ -91,32 +88,19 @@ function readTracking(input) {
 }
 
 function readQuery(url, fields = []) {
-  const queryStart = url.indexOf('?');
-  const raw = queryStart === -1 ? '' : url.slice(queryStart);
-  // URLSearchParams repairs malformed sequences, so check their encoding first.
-  try {
-    decodeURIComponent(raw);
-  } catch (error) {
-    if (!(error instanceof URIError)) throw error;
-    throw invalidRequest();
-  }
-  const query = Object.create(null);
-  for (const [field, value] of new URLSearchParams(raw)) {
-    if (!fields.includes(field) || Object.hasOwn(query, field)) throw invalidRequest();
-    query[field] = value;
-  }
-  return query;
+  return readAllowedQuery(url, fields, invalidRequest);
 }
 
 function readList(url) {
-  const { q = '', type, status, page = '1', pageSize = '10' } = readQuery(url, listFields);
+  const query = readQuery(url, listFields);
+  const { q = '', type, status } = query;
   if (!q.isWellFormed() || /\p{Cc}/u.test(q) || Array.from(q).length > textLimits.title
     || (type !== undefined && !projectTypes.includes(type))
     || (status !== undefined && !projectStatuses.includes(status))) throw invalidRequest();
-  return { q: q.trim(), type, status, page: positiveInteger(page), pageSize: positiveInteger(pageSize, 50) };
+  return { q: q.trim(), type, status, ...readPagination(query, invalidRequest) };
 }
 
 module.exports = {
   projectTypes, projectStatuses, textLimits, maxId, maxRevision, isProjectText,
-  readProjectId: positiveInteger, readCreation, readSubmissionKey, readEdit, readTracking, readQuery, readList,
+  readProjectId, readCreation, readSubmissionKey, readEdit, readTracking, readQuery, readList,
 };
