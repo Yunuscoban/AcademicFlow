@@ -1,4 +1,5 @@
 const { HttpError } = require('../errors/http-error');
+const { readIdempotencyKey } = require('./idempotency-key.validation');
 const { isVisibleText } = require('./text.validation');
 const { maxId, readQuery: readAllowedQuery, readPositiveInteger, readPagination } = require('./query.validation');
 
@@ -50,8 +51,7 @@ function readCreation(input) {
 
 function readSubmissionKey(value) {
   if (value === undefined) return;
-  if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value)) throw invalidRequest();
-  return value;
+  return readIdempotencyKey(value, invalidRequest);
 }
 
 function readEdit(input) {

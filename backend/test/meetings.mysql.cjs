@@ -139,6 +139,52 @@ test('meeting workflow on isolated MySQL', async (t) => {
       }
     });
 
+    for (const action of ['request', 'approve']) {
+      await t.test(`rechecks the start boundary after the MySQL overlap query on ${action}`, async () => {
+        for (const [index, delta] of [-1, 0, 1].entries()) {
+          const item = await project();
+          const times = slot(action === 'request' ? 15 : 16, 9 + index, 10 + index);
+          const pending = action === 'approve' ? await request(student, item, times) : null;
+          const requestKey = randomBytes(16).toString('hex');
+          const apply = pending
+            ? () => step(advisor, pending, 'approve')
+            : () => service.request(student, item.id, times, { requestKey });
+          const start = times.startsAt.getTime();
+          time = new Date(start - 10);
+
+          const hook = 'advance-clock-after-overlap-query';
+          let overlapReads = 0;
+          Meeting.addHook('afterFind', hook, (_result, options) => {
+            if (options.where?.status === 'approved' && options.include?.length) {
+              overlapReads += 1;
+              time = new Date(start + delta);
+            }
+          });
+
+          try {
+            if (delta < 0) {
+              const saved = await apply();
+              assert.equal((await Meeting.findByPk(saved.id)).status, pending ? 'approved' : 'pending');
+              if (!pending) {
+                time = new Date(start + 1);
+                const replay = await apply();
+                assert.equal(replay.id, saved.id);
+                assert.equal(await Meeting.count({ where: { projectId: item.id } }), 1);
+              }
+            } else {
+              await assert.rejects(apply(), { status: 409, code: 'MEETING_START_PASSED' });
+              if (pending) assert.equal((await pending.reload()).status, 'pending');
+              else assert.equal(await Meeting.count({ where: { projectId: item.id } }), 0);
+            }
+            assert.equal(overlapReads, 1);
+          } finally {
+            Meeting.removeHook('afterFind', hook);
+            time = at(1, 0);
+          }
+        }
+      });
+    }
+
     await t.test('blocks overlapping requests through either participant and permits touching endpoints', async () => {
       const main = await project();
       const sameStudent = await project(student, otherAdvisor);

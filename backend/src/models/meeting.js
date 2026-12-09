@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const { meetingStatuses, isMeetingDate, isMeetingNote } = require('../validation/meeting.validation');
+const { idempotencyKeyPattern } = require('../validation/idempotency-key.validation');
 const { maxId } = require('../validation/project.validation');
 
 function validateDate(value) {
@@ -25,6 +26,7 @@ function defineMeeting(database, Project) {
       type: DataTypes.STRING(16), allowNull: false, defaultValue: 'pending', validate: { isIn: [meetingStatuses] },
     },
     requestNote: { ...note },
+    requestKey: { type: DataTypes.CHAR(32), allowNull: true, validate: { is: idempotencyKeyPattern } },
     decisionNote: { ...note },
     outcome: { ...note },
     createdAt: { type: DataTypes.DATE(3), allowNull: false },

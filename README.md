@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme şeması, iş kuralları ve `GET /api/meetings` listeleme ucu backend'de hazır. Görüşme yazma uçları, ekranları ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı ve rol bazlı proje çalışma alanı hazır.** Öğrenciler başvurularını oluşturup takip eder. Danışmanlar kendilerine atanan başvuruları değerlendirir ve proje ilerlemesini yönetir. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Görüşme listeleme, talep oluşturma ve durum değiştirme API'leri hazır. Görüşme ekranları ve geri bildirim yönetimi sonraki aşamalardadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -51,6 +51,8 @@ MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTT
 
 `20261208000200-create-meetings.js`, mevcut satırları değiştirmeden `meetings` tablosunu, proje yabancı anahtarını ve zaman aralığı kısıtını ekler. Geri alma yalnızca boş `meetings` tablosunda yapılabilir. Kayıt denetimi ve tablo kaldırma aynı MySQL oturum kilidini kullanır. Görüşme verisi olan kurulumları ileri migration ile güncelle.
 
+`20261210000100-add-meeting-request-key.js`, görüşmelere `NULL` olabilen `request_key` sütunu ve `(project_id, request_key)` benzersiz indeksi ekler. Eski kayıtların anahtarı `NULL` kalır. Kayıtlı bir anahtar varsa geri alma, mevcut görüşmeleri ve tekrar gönderim bilgisini korumak için durur. [MySQL benzersiz indeksler](https://dev.mysql.com/doc/refman/8.4/en/create-index.html)
+
 1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
 2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile proje migration'larının `up` olduğunu ve `/api/health` yanıtını doğrula.
 3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
@@ -68,7 +70,7 @@ Canlı ve veri içeren kurulumlarda şema düzeltmelerini yeni bir ileri migrati
 
 ### Görüşme şeması ve iş kuralları
 
-- `meetings` katılımcılarını `project_id` üzerinden okur. Zamanlar UTC olarak `DATETIME(3)` sütunlarında saklanır. Görüşme servisi doğrulanmış tarih nesneleriyle çalışır. Gelecekteki API açık ofsetli ISO 8601 girdilerini kabul edecek ve ekranlar `Europe/Istanbul` saat diliminde gösterecek.
+- `meetings` katılımcılarını `project_id` üzerinden okur. Zamanlar UTC olarak `DATETIME(3)` sütunlarında saklanır. API açık ofsetli ISO 8601 girdilerini doğrulanmış tarih nesnelerine dönüştürür. Arayüz bu zamanları `Europe/Istanbul` saat diliminde gösterecek.
 - Öğrenci etkin projesinde gelecekte başlayacak bir aralık için talep açar. `pending` talepler yer ayırmaz. Talep ve onay işlemleri, hem öğrencinin hem danışmanın tüm projelerindeki `approved` görüşmeleri kontrol eder. Aralık bitişi hariç tutulduğu için bitiş ve sonraki başlangıç aynı an olabilir.
 - Görüşme yazımları önce proje satırını, sonra katılımcıları artan kimlik sırasıyla kilitler. Anahtarlı proje başvurusu, `project_submissions` yazımından önce iki katılımcıyı aynı sırayla kilitler. Böylece yabancı anahtarın öğrenci satırına aldığı örtük kilit sıralamayı bozmaz. Çakışma sorgusu ve görüşme yazımı aynı `READ COMMITTED` işlemi içindedir. [MySQL işlem izolasyonu](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [InnoDB yazma kilitleri](https://dev.mysql.com/doc/refman/8.4/en/innodb-locks-set.html)
 - Görüşme servisi, eksik veya nesne olmayan girdiyi ve izinli metin kodu taşımayan `action` değerini `400 VALIDATION_ERROR` ile reddeder. Takvim, durum geçişleri ve görünür Unicode metin denetimi için görüşme servisini kullan. Doğrudan SQL yazımları yapısal kısıtlara ve daha dar metin kontrollerine tabidir.
@@ -98,7 +100,7 @@ Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlar
 npm.cmd run test:mysql --prefix backend
 ```
 
-Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme testleri, iki rol için liste kapsamını ve sayfalamayı HTTP üzerinden, paralel onayları ve zaman sınırlarını servis üzerinden sınar. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme testleri liste kapsamını, talep tekrarını, durum geçişlerini ve paralel onayları gerçek HTTP ve MySQL üzerinden sınar. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
 
 Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
 
@@ -115,7 +117,7 @@ Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
 
 - **Otomatik testler ve üretim derlemesi.** Her iki paketi kendi kilit dosyasından `npm ci` ile kurar, backend ve frontend testlerini çalıştırır, Vite üretim çıktısını derler. npm indirme önbelleği iki kilit dosyasına göre belirlenir.
-- **Docker Compose ve MySQL entegrasyonu.** `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler ve gerçek MySQL üzerinde migration döngüsünü, kimlik ve proje API'lerini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
+- **Docker Compose ve MySQL entegrasyonu.** `npm run test:mysql --prefix backend` komutu uygulama imajını derler, iki servisin sağlıklı olmasını bekler ve gerçek MySQL üzerinde migration döngüsünü, kimlik, proje ve görüşme API'lerini sınar. Test kendi Compose projesi, volume'u ve rastgele üretilen kimlik bilgileriyle çalışır. Compose'un yerel `.env` yüklemesi kapalıdır.
 
 CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git ref'i için yeni bir çalışma tetiklendiğinde önceki çalışma iptal edilir. Sonuçlar ilk GitHub çalıştırmasından sonra deponun **Actions** sekmesinden izlenebilir. Chrome testi yukarıdaki yerel komutla çalıştırılır.
 
@@ -208,6 +210,30 @@ Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmey
 - `page` varsayılanı 1, `pageSize` varsayılanı 10 ve üst sınırı 50. Sonuçlar `startsAt DESC, id DESC` sırasındadır. `total`, yetki kapsamına ve filtrelere uyan tüm kayıtların sayısıdır.
 - `200` yanıtı `{ data, meta: { page, pageSize, total } }` biçimindedir. Görüşme kaydı kimliği, proje kimliğini, durumu, UTC zamanlarını, notları ve sonucu içerir. İç içe `project` alanında `id` ve `title` bulunur.
 - Hatalı, bilinmeyen veya tekrarlanan sorgu parametreleri `400 VALIDATION_ERROR` döndürür. Oturum yoksa `401`, rol uygun değilse `403` döner.
+
+## Görüşme yazma API'si
+
+Yazma uçları geçerli oturum çerezi, izinli `Origin` ve en fazla 64 KiB `application/json` gövdesi gerektirir. Başarılı yanıtlarda `{ data }` içinde `id`, `projectId`, `startsAt`, `endsAt`, `status`, `requestNote`, `decisionNote`, `outcome`, `createdAt` ve `updatedAt` döner. Tarihler UTC ISO 8601, boş notlar `null` olarak serileştirilir.
+
+### `POST /api/projects/:projectId/meetings`
+
+Öğrenci kendi etkin projesinde `startsAt`, `endsAt` ve isteğe bağlı `requestNote` ile talep oluşturur. Yeni talep `pending` durumunda `201` döner. Başlangıç gelecekte olmalı ve bitiş başlangıçtan sonra gelmeli. Her iki tarih açık zaman dilimi taşımalı. `2026-12-11T10:30:00+03:00` ve `2026-12-11T07:30:00.125Z` bu biçime örnektir. Saniye isteğe bağlıdır. Kesir kullanılırsa 1–3 basamak kabul edilir. Ofsetsiz değerler, `-00:00`, geçersiz takvim tarihleri ve geçersiz saatler reddedilir.
+
+Her mantıksal talep için `Idempotency-Key` başlığında 32 küçük harfli onaltılık karakterden oluşan rastgele bir anahtar gönder. Yanıt kaybolursa aynı proje, anahtar ve içerikle tekrar gönder. Görüşmenin başlangıç anı geçmiş olsa bile sunucu aynı görüşmenin güncel halini `201` ile döndürür. Aynı anahtarla farklı zaman veya not gönderilirse `409 MEETING_REQUEST_CONFLICT` döner. Eşdeğer UTC anları aynı zaman kabul edilir. Ayrı bir talep için yeni anahtar kullan. İstemci, sonuç kesinleşene kadar anahtarı aynı tarayıcı sekmesindeki yeniden yüklemelerde de korumalıdır.
+
+### `PATCH /api/meetings/:meetingId/status`
+
+Gövde `action` ve gerekiyorsa aşağıdaki açıklama alanını içerir. Başarıda güncellenen kayıt `200` döner.
+
+| `action` | Kim ve ne zaman | Ek alan | Son durum |
+|---|---|---|---|
+| `approve` | Atanan danışman, gelecekte başlayacak çakışmasız bir `pending` talepte | — | `approved` |
+| `reject` | Atanan danışman, `pending` talepte | `decisionNote` zorunlu | `rejected` |
+| `cancel` | Öğrenci kendi `pending` talebinde veya başlamamış `approved` görüşmesinde | — | `cancelled` |
+| `cancel` | Atanan danışman, yapılmamış `approved` görüşmede | `decisionNote` zorunlu | `cancelled` |
+| `complete` | Atanan danışman, `approved` görüşmenin bitişi geçtikten sonra | `outcome` zorunlu | `completed` |
+
+Geçersiz alan, tarih veya anahtar `400 VALIDATION_ERROR`, bozuk JSON `400 INVALID_JSON` döndürür. Oturumsuz istek `401`, yanlış rol veya geçersiz `Origin` `403`, kayıt yoksa ya da proje kullanıcı kapsamı dışındaysa `404` alır. Onaylı başka görüşme ile çakışmada `409 MEETING_TIME_CONFLICT`, geçersiz proje durumunda `409 INVALID_PROJECT_STATE` döner. Yeni talep ve onay işlemleri, çakışma kontrolünden sonra yazımdan hemen önce başlangıç zamanını yeniden doğrular. Başlangıç anına ulaşılmışsa `409 MEETING_START_PASSED` döner. Uygulanmış bir durum komutu tekrar gönderilirse `409 INVALID_MEETING_STATE` döner. Yanıtın ulaşıp ulaşmadığı belirsizse görüşme listesinden güncel durum kontrol edilebilir.
 
 ## Yapay zekâ kullanımı
 

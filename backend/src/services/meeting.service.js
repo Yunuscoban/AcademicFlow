@@ -1,10 +1,13 @@
 const { Op, Transaction } = require('sequelize');
 const { HttpError } = require('../errors/http-error');
-const { isMeetingDate, isMeetingNote, readMeetingInput, invalidMeetingInput } = require('../validation/meeting.validation');
+const { isMeetingDate, isMeetingNote, readMeetingInput, readMeetingStatus, invalidMeetingInput } = require('../validation/meeting.validation');
 const { lockProjectParticipants } = require('./project-participants');
 
-const allowedRoles = { approve: ['advisor'], reject: ['advisor'], cancel: ['student', 'advisor'], complete: ['advisor'] };
 const listAttributes = ['id', 'projectId', 'startsAt', 'endsAt', 'status', 'requestNote', 'decisionNote', 'outcome', 'createdAt', 'updatedAt'];
+
+function publicMeeting(meeting) {
+  return Object.fromEntries(listAttributes.map((attribute) => [attribute, meeting[attribute] ?? null]));
+}
 
 function projectOwnership(actor) {
   return actor.role === 'student' ? { studentId: actor.id } : { advisorId: actor.id };
@@ -81,7 +84,7 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
     if (overlap) throw new HttpError(409, 'MEETING_TIME_CONFLICT', 'Öğrenci veya danışmanın bu aralıkta onaylanmış bir görüşmesi var.');
   }
 
-  async function request(actor, projectId, input) {
+  async function request(actor, projectId, input, { requestKey } = {}) {
     const { startsAt, endsAt, requestNote = null } = readMeetingInput(input);
     requireRole(actor, ['student']);
     if (!isMeetingDate(startsAt) || !isMeetingDate(endsAt) || startsAt >= endsAt) {
@@ -91,17 +94,29 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
     return database.transaction(isolation, async (transaction) => {
       const project = await lockProject(actor, projectId, transaction);
       if (!project) throw new HttpError(404, 'PROJECT_NOT_FOUND', 'Proje bulunamadı.');
+      if (requestKey !== undefined) {
+        // The project lock serializes retries. The original request fields stay fixed after creation.
+        const existing = await Meeting.findOne({ where: { projectId: project.id, requestKey }, transaction });
+        if (existing) {
+          if (existing.startsAt.getTime() !== startsAt.getTime() || existing.endsAt.getTime() !== endsAt.getTime()
+            || existing.requestNote !== requestNote) {
+            throw new HttpError(409, 'MEETING_REQUEST_CONFLICT', 'İşlem anahtarı farklı bir görüşme talebinde kullanıldı.');
+          }
+          return existing;
+        }
+      }
       requireActiveProject(project);
       requireFuture(startsAt, now());
       await requireAvailable(project, { startsAt, endsAt }, transaction);
-      return Meeting.create({ projectId: project.id, startsAt, endsAt, requestNote }, { transaction });
+      requireFuture(startsAt, now());
+      return Meeting.create({ projectId: project.id, startsAt, endsAt, requestNote, requestKey }, { transaction });
     });
   }
 
   async function updateStatus(actor, meetingId, input) {
-    const { action, decisionNote, outcome } = readMeetingInput(input);
-    if (typeof action !== 'string' || !Object.hasOwn(allowedRoles, action)) throw invalidMeetingInput();
-    requireRole(actor, allowedRoles[action]);
+    const { action, decisionNote, outcome } = readMeetingStatus(input);
+    requireRole(actor, action === 'cancel' ? ['student', 'advisor'] : ['advisor']);
+    if (action === 'cancel' && actor.role === 'student' && Object.hasOwn(input, 'decisionNote')) throw invalidMeetingInput();
     return database.transaction(isolation, async (transaction) => {
       const location = await Meeting.findByPk(meetingId, { attributes: ['projectId'], transaction });
       if (!location) throw notFound();
@@ -119,6 +134,7 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
           requireActiveProject(project);
           requireFuture(meeting.startsAt, time);
           await requireAvailable(project, meeting, transaction);
+          requireFuture(meeting.startsAt, now());
           meeting.status = 'approved';
           break;
         case 'reject':
@@ -150,4 +166,4 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
   return { list, request, updateStatus };
 }
 
-module.exports = { createMeetingService };
+module.exports = { createMeetingService, publicMeeting };
