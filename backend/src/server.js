@@ -7,6 +7,7 @@ const { defineFeedback } = require('./models/feedback');
 const { defineMeeting } = require('./models/meeting');
 const { defineProject } = require('./models/project');
 const { defineUser } = require('./models/user');
+const { createFeedbackService } = require('./services/feedback.service');
 const { createMeetingService } = require('./services/meeting.service');
 const { createProjectService } = require('./services/project.service');
 
@@ -35,6 +36,7 @@ function start() {
     auth: { User, config: readAuthConfig(localHttp) },
     projects: createProjectService(Project, User, Meeting, Feedback),
     meetings: createMeetingService({ Meeting, Project, User }),
+    feedback: createFeedbackService({ Feedback, Project, User }),
   });
 
   const server = app.listen(port, host, () => {

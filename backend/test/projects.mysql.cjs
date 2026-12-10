@@ -12,6 +12,7 @@ const submissionsMigration = '20261208000100-create-project-submissions.js';
 const meetingsMigration = '20261208000200-create-meetings.js';
 const meetingKeysMigration = '20261210000100-add-meeting-request-key.js';
 const feedbackMigration = '20261210000200-create-feedback.js';
+const feedbackKeysMigration = '20261211000100-add-feedback-request-key.js';
 const studentEmail = 'project-student@example.test';
 const advisorEmail = 'project-advisor@example.test';
 
@@ -42,14 +43,15 @@ async function verifyMigrationCycle(t, database, User, Project, Meeting, Feedbac
 
   assert.deepEqual(await queryInterface.showAllTables(), []);
   await t.test('installs the complete schema with meetings and feedback in a clean database', async () => {
-    migrate('db:migrate', '--to', feedbackMigration);
+    migrate('db:migrate', '--to', feedbackKeysMigration);
     await assertMigrations(database, true, true, true);
     assert.equal(await Meeting.count(), 0);
     assert.equal(await Feedback.count(), 0);
     assert.equal(await Project.count(), 0);
     assert.equal(await User.count(), 0);
     assert((await queryInterface.describeTable('meetings')).request_key);
-    for (const name of [feedbackMigration, meetingKeysMigration, meetingsMigration, submissionsMigration, revisionMigration, integrityMigration, projectsMigration]) {
+    assert((await queryInterface.describeTable('feedback')).request_key);
+    for (const name of [feedbackKeysMigration, feedbackMigration, meetingKeysMigration, meetingsMigration, submissionsMigration, revisionMigration, integrityMigration, projectsMigration]) {
       migrate('db:migrate:undo', '--name', name);
     }
   });
@@ -478,7 +480,9 @@ test('isolated MySQL project schema', async (t) => {
       case 'verify-upgrade':
         await assertMigrations(database, true, true, true);
         const [applied] = await database.query('SELECT name FROM SequelizeMeta');
-        for (const migration of [submissionsMigration, meetingsMigration, meetingKeysMigration, feedbackMigration]) assert(applied.some(({ name }) => name === migration));
+        for (const migration of [submissionsMigration, meetingsMigration, meetingKeysMigration, feedbackMigration, feedbackKeysMigration]) {
+          assert(applied.some(({ name }) => name === migration));
+        }
         assert((await database.getQueryInterface().showAllTables()).includes('project_submissions'));
         assert.equal(await Meeting.count(), 0);
         assert.equal(await Feedback.count(), 0);

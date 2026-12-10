@@ -4,12 +4,12 @@ const { createAuthRouter } = require('./auth.routes');
 const { createMeetingRouter } = require('./meeting.routes');
 const { createProjectRouter } = require('./project.routes');
 
-function createApiRouter(database, auth, localHttp, projects, meetings) {
+function createApiRouter(database, auth, localHttp, projects, meetings, feedback) {
   const router = Router();
 
   router.get('/health', createHealthHandler(database));
   if (auth) router.use('/auth', createAuthRouter(auth, localHttp));
-  if (auth && projects) router.use(createProjectRouter(projects, auth, localHttp));
+  if (auth && projects) router.use(createProjectRouter(projects, auth, localHttp, feedback));
   if (auth && meetings) router.use(createMeetingRouter(meetings, auth, localHttp));
 
   router.use((_request, response) => {

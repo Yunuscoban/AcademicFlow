@@ -14,7 +14,7 @@ afterAll(() => database.close());
 
 test('uses planned columns, associate aliases and a creation-only timestamp', () => {
   expect(Feedback.tableName).toBe('feedback');
-  expect(Object.keys(Feedback.getAttributes())).toEqual(['id', 'projectId', 'advisorId', 'body', 'createdAt']);
+  expect(Object.keys(Feedback.getAttributes())).toEqual(['id', 'projectId', 'advisorId', 'body', 'createdAt', 'requestKey']);
   expect(Feedback.getAttributes().createdAt.field).toBe('created_at');
   expect(Feedback.associations.project.target).toBe(Project);
   expect(Feedback.associations.advisor.target.name).toBe(User.name);

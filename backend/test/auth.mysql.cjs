@@ -76,6 +76,10 @@ function runComposeTest() {
       readFileSync(resolve(__dirname, 'feedback.mysql.cjs')))) {
       throw new Error('MySQL feedback model or workflow tests failed.');
     }
+    if (!compose(['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-'],
+      readFileSync(resolve(__dirname, 'feedback-api.mysql.cjs')))) {
+      throw new Error('MySQL feedback HTTP API tests failed.');
+    }
   } finally {
     // Only the randomly named project and its own test volume are targeted.
     if (!compose(['down', '--volumes'])) {

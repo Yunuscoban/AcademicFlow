@@ -4,6 +4,7 @@ const { test } = require('node:test');
 
 const schema = 'academicflow_auth_test';
 const migration = '20261210000200-create-feedback.js';
+const keysMigration = '20261211000100-add-feedback-request-key.js';
 const mysqlError = (errno) => (error) => error?.parent?.errno === errno;
 
 test('feedback service and history on isolated MySQL', { timeout: 30000 }, async (t) => {
@@ -41,6 +42,7 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
     });
     const body = ' Kaynakları gözden geçirelim.\nÖlçüm 📚 ve e\u0301 örnekleri. ';
     const write = (item, actor = advisor) => feedback.create(actor, item.id, { body });
+    const read = async (actor, projectId) => (await feedback.list(actor, projectId)).data;
     const complete = (item) => projects.updateTracking(advisor, item.id, { action: 'complete' });
     const indexFields = (index) => index.fields.map(({ attribute }) => attribute);
 
@@ -83,10 +85,10 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       assert.notEqual(first.id, second.id);
       const tie = new Date('2035-03-02T09:00:00.123Z');
       await Feedback.update({ createdAt: tie }, { where: { projectId: item.id } });
-      assert.deepEqual(await feedback.list(student, item.id), [
+      assert.deepEqual(await read(student, item.id), [
         { ...second, createdAt: tie }, { ...first, createdAt: tie },
       ]);
-      assert.deepEqual(await feedback.list(advisor, item.id), await feedback.list(student, item.id));
+      assert.deepEqual(await read(advisor, item.id), await read(student, item.id));
       assert.equal(first.body, body);
       assert.equal(first.advisorId, advisor.id);
       assert.equal(first.projectId, item.id);
@@ -112,12 +114,12 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       await assert.rejects(feedback.create(advisor, item.id, { body: '\u200b\u2800' }), { status: 400 });
       const pending = await project('pending');
       await assert.rejects(write(pending), { code: 'INVALID_PROJECT_STATE' });
-      assert.deepEqual(await feedback.list(student, pending.id), []);
+      assert.deepEqual(await read(student, pending.id), []);
       const entry = await write(item);
       assert.equal((await complete(item)).status, 'completed');
       await assert.rejects(write(item), { code: 'INVALID_PROJECT_STATE' });
-      assert.deepEqual((await feedback.list(student, item.id)).map(({ id }) => id), [entry.id]);
-      assert.deepEqual((await feedback.list(advisor, item.id)).map(({ id }) => id), [entry.id]);
+      assert.deepEqual((await read(student, item.id)).map(({ id }) => id), [entry.id]);
+      assert.deepEqual((await read(advisor, item.id)).map(({ id }) => id), [entry.id]);
     });
 
     await t.test('round-trips Unicode across runtime versions and enforces the UTF-8 TEXT limit', async () => {
@@ -159,7 +161,7 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       await item.update({ status: 'pending' });
       await assert.rejects(projects.remove(student, item.id), { code: 'PROJECT_HAS_FEEDBACK' });
       await assert.rejects(projects.edit(student, item.id, { advisorId: otherAdvisor.id }), { code: 'PROJECT_HAS_FEEDBACK' });
-      assert.equal((await feedback.list(student, item.id))[0].id, original.id);
+      assert.equal((await read(student, item.id))[0].id, original.id);
     });
 
     await t.test('serializes feedback and project completion in both lock orders', async () => {
@@ -167,13 +169,13 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       const [newEntry, finished] = await compete(Feedback, 'beforeCreate', () => write(writesFirst), () => complete(writesFirst));
       assert.equal(newEntry.status, 'fulfilled');
       assert.equal(finished.value.status, 'completed');
-      assert.equal((await feedback.list(student, writesFirst.id))[0].id, newEntry.value.id);
+      assert.equal((await read(student, writesFirst.id))[0].id, newEntry.value.id);
 
       const completesFirst = await project();
       const [completed, denied] = await compete(Project, 'beforeUpdate', () => complete(completesFirst), () => write(completesFirst));
       assert.equal(completed.value.status, 'completed');
       expectRejected(denied, 'INVALID_PROJECT_STATE');
-      assert.deepEqual(await feedback.list(student, completesFirst.id), []);
+      assert.deepEqual(await read(student, completesFirst.id), []);
     });
 
     await t.test('serializes feedback and deletion and respects editable project states', async () => {
@@ -181,7 +183,7 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       const [recorded, rejected] = await compete(Feedback, 'beforeCreate', () => write(active), () => projects.remove(student, active.id));
       assert.equal(recorded.status, 'fulfilled');
       expectRejected(rejected, 'INVALID_PROJECT_STATE');
-      assert.equal((await feedback.list(student, active.id))[0].id, recorded.value.id);
+      assert.equal((await read(student, active.id))[0].id, recorded.value.id);
 
       const pending = await project('pending');
       const [deleted, missing] = await compete(Project, 'beforeDestroy', () => projects.remove(student, pending.id), () => write(pending));
@@ -206,7 +208,7 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       assert.equal(assigned.value.advisorId, otherAdvisor.id);
       expectRejected(oldAuthor, 'PROJECT_NOT_FOUND');
       const newEntry = await write(two, otherAdvisor);
-      assert.equal((await feedback.list(otherStudent, two.id))[0].id, newEntry.id);
+      assert.equal((await read(otherStudent, two.id))[0].id, newEntry.id);
       await assert.rejects(feedback.list(student, two.id), { status: 404 });
     });
 
@@ -218,6 +220,11 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       return { feedbackRows, metadata, schema, projects };
     }
     const cli = require.resolve('sequelize-cli/lib/sequelize');
+    const runMigration = (...args) => spawnSync(process.execPath, [cli, ...args, '--env', 'runtime'], { encoding: 'utf8' });
+
+    // These guarded scenarios exercise the original migration at its historical schema version.
+    const undoKeys = runMigration('db:migrate:undo', '--name', keysMigration);
+    assert.equal(undoKeys.status, 0, undoKeys.stderr || undoKeys.stdout);
 
     await t.test('retries after table creation without changing feedback records and rejects schema drift', async () => {
       const before = await snapshot();
@@ -261,6 +268,17 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /Cannot remove recorded feedback/);
       assert.deepEqual(await snapshot(), before);
+    });
+
+    await t.test('adds opaque keys to existing feedback without altering the original data', async () => {
+      const before = await snapshot();
+      assert(before.feedbackRows.length > 0 && !before.metadata.some(({ name }) => name === keysMigration));
+      const upgrade = runMigration('db:migrate', '--to', keysMigration);
+      assert.equal(upgrade.status, 0, upgrade.stderr || upgrade.stdout);
+      const after = await snapshot();
+      assert.deepEqual(after.feedbackRows, before.feedbackRows.map((row) => ({ ...row, request_key: null })));
+      assert.deepEqual(after.metadata, [...before.metadata, { name: keysMigration }]);
+      assert.deepEqual(after.projects, before.projects);
     });
   } finally {
     await database.close();

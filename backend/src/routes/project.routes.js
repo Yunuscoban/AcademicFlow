@@ -1,4 +1,6 @@
+const { isUtf8 } = require('node:buffer');
 const { Router, json, raw } = require('express');
+const { createFeedbackController } = require('../controllers/feedback.controller');
 const { createProjectController } = require('../controllers/project.controller');
 const { HttpError } = require('../errors/http-error');
 const { createAuthenticate, requireRole } = require('../middleware/auth.middleware');
@@ -23,7 +25,17 @@ function rejectQuery(request, _response, next) {
   next();
 }
 
-function createProjectRouter(service, { User, config }, localHttp) {
+function verifyFeedbackJson(_request, _response, bytes, encoding) {
+  if (encoding !== 'utf-8') {
+    throw Object.assign(new Error('Feedback JSON requires UTF-8.'), { type: 'charset.unsupported' });
+  }
+  if (!isUtf8(bytes)) {
+    // Body-parser defaults verification failures to 403. Use the existing INVALID_JSON mapping.
+    throw Object.assign(new Error('Invalid UTF-8 in feedback JSON.'), { type: 'entity.parse.failed' });
+  }
+}
+
+function createProjectRouter(service, { User, config }, localHttp, feedback) {
   const router = Router();
   const controller = createProjectController(service);
   const authenticate = createAuthenticate(User, createSessions(config.secret, localHttp));
@@ -48,6 +60,14 @@ function createProjectRouter(service, { User, config }, localHttp) {
   router.patch('/projects/:projectId', protectedRoute, student, rejectQuery, parseJson, controller.edit);
   router.delete('/projects/:projectId', protectedRoute, student, rejectQuery, rejectDeleteBody, controller.remove);
   router.patch('/projects/:projectId/tracking', protectedRoute, advisor, rejectQuery, parseJson, controller.updateTracking);
+
+  if (feedback) {
+    const feedbackController = createFeedbackController(feedback);
+    // JSON escapes can expand a 65,535-byte decoded body. The service enforces that text limit.
+    const parseFeedbackJson = json({ limit: '400kb', inflate: false, verify: verifyFeedbackJson });
+    router.get('/projects/:projectId/feedback', protectedRoute, participant, feedbackController.list);
+    router.post('/projects/:projectId/feedback', protectedRoute, advisor, rejectQuery, parseFeedbackJson, feedbackController.create);
+  }
 
   return router;
 }

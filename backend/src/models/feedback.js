@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const { isFeedbackBody } = require('../validation/feedback.validation');
+const { idempotencyKeyPattern } = require('../validation/idempotency-key.validation');
 const { maxId } = require('../validation/query.validation');
 
 function defineFeedback(database, Project, User) {
@@ -20,6 +21,7 @@ function defineFeedback(database, Project, User) {
       },
     },
     createdAt: { type: DataTypes.DATE(3), allowNull: false },
+    requestKey: { type: DataTypes.CHAR(32), allowNull: true, validate: { is: idempotencyKeyPattern } },
   }, { tableName: 'feedback', underscored: true, updatedAt: false });
 
   // The migration defines the composite project/author key. Sequelize uses projectId for navigation.
