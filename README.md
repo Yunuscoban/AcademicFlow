@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı, proje çalışma alanı ve görüşme ajandası hazır.** Öğrenciler başvurularını takip eder ve etkin projeleri için görüşme ister. Danışmanlar başvuruları değerlendirir, proje ilerlemesini yönetir ve görüşme sonuçlarını kaydeder. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Geri bildirim yönetimi sonraki aşamadadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı, proje çalışma alanı ve görüşme ajandası hazır.** Öğrenciler başvurularını takip eder ve etkin projeleri için görüşme ister. Danışmanlar başvuruları değerlendirir, proje ilerlemesini yönetir ve görüşme sonuçlarını kaydeder. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Geri bildirim veritabanı ve servis katmanı hazır. Geri bildirim REST API'si ve arayüzü sonraki aşamadadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -53,6 +53,8 @@ MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTT
 
 `20261210000100-add-meeting-request-key.js`, görüşmelere `NULL` olabilen `request_key` sütunu ve `(project_id, request_key)` benzersiz indeksi ekler. Eski kayıtların anahtarı `NULL` kalır. Kayıtlı bir anahtar varsa geri alma, mevcut görüşmeleri ve tekrar gönderim bilgisini korumak için durur. [MySQL benzersiz indeksler](https://dev.mysql.com/doc/refman/8.4/en/create-index.html)
 
+`20261210000200-create-feedback.js` önce proje ve danışman eşleşmesi için benzersiz indeksi, ardından `feedback` tablosunu ekler. Mevcut proje ve görüşme satırları korunur. Tablo oluştuğu halde `SequelizeMeta` kaydı yazılamadıysa yeniden çalıştırma tablo tanımını, indeksleri ve yabancı anahtarları doğrular. Şema uyumluysa mevcut kayıtlar korunur ve CLI eksik metadata kaydını yazar. Uyumsuzlukta migration durur ve şemanın incelenmesi gerekir. Geri alma aynı MySQL oturumundaki yazma kilidi altında tablonun boşluğunu kontrol eder. Geri bildirim varsa DDL öncesinde durur ve migration kaydı korunur. Veri içeren kurulumları ileri migration ile güncelle.
+
 1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
 2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile proje migration'larının `up` olduğunu ve `/api/health` yanıtını doğrula.
 3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
@@ -100,7 +102,7 @@ Jest ve Supertest, sağlık ucu ile kimlik doğrulama ve yetkilendirme akışlar
 npm.cmd run test:mysql --prefix backend
 ```
 
-Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme testleri liste kapsamını, talep tekrarını, durum geçişlerini ve paralel onayları gerçek HTTP ve MySQL üzerinden sınar. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
+Bu komut rastgele adlandırılmış ayrı bir Compose projesi ve `academicflow_auth_test` şeması kullanır. Migration'ları, rol kısıtlarını ve her iki rolün girişini sınar. Başlatılan uygulamaya gerçek HTTP istekleriyle dizinler, proje sahipliği, durum geçişleri, silme, arama ve sayfalama ile eşzamanlı güncellemeler kontrol edilir. Görüşme testleri liste kapsamını, talep tekrarını, durum geçişlerini ve paralel onayları gerçek HTTP ve MySQL üzerinden sınar. Geri bildirim testleri servis erişimini, veritabanı kısıtlarını, paralel proje işlemlerini ve kayıt varken migration geri almanın reddedilmesini MySQL üzerinde doğrular. Çıkışta yalnız oluşturulan test projesi ve test volume'u temizlenir.
 
 Chrome ve Docker Desktop kuruluysa, üretim arayüzünü tarayıcıda gerçek API ile sınamak için çalıştır.
 
@@ -183,7 +185,7 @@ Bu uçlar geçerli oturum çerezi ister. Yazma istekleri izin verilen `Origin` b
 | `POST /api/projects` | Öğrenci. `title`, `description`, `type`, `advisorId` zorunlu. Yeni başvuru `pending` ve `%0` ile başlar. `Idempotency-Key` ile tekrarlar aynı projeyi kullanır. `Location` başlığı proje detayını gösterir. | 201 |
 | `GET /api/projects/:projectId` | Projeye atanmış öğrenci veya danışman. Yanıt başvurunun `revision` değerini içerir. | 200 |
 | `PATCH /api/projects/:projectId` | Öğrenci. Kendi `pending` veya `rejected` projesinin içerik alanlarını günceller. | 200 |
-| `DELETE /api/projects/:projectId` | Öğrenci. Görüşme geçmişi olmayan kendi `pending` veya `rejected` projesini gövdesiz istekle siler. | 204 |
+| `DELETE /api/projects/:projectId` | Öğrenci. Görüşme ve geri bildirim geçmişi bulunmayan kendi `pending` veya `rejected` projesini gövdesiz istekle siler. | 204 |
 | `PATCH /api/projects/:projectId/tracking` | Atanmış danışman. Karar verir, ilerlemeyi günceller veya projeyi tamamlar. | 200 |
 
 Güvenli tekrar için `Idempotency-Key` başlığına 32 küçük harfli onaltılık karakterden oluşan rastgele bir anahtar gönder. Öğrenci kimliği oturumdan alınır. Aynı öğrencinin aynı anahtar ve aynı alan değerleriyle gönderimi, ilk projenin güncel temsilini `201` ve aynı `Location` ile döndürür. Farklı içerik `409 PROJECT_SUBMISSION_CONFLICT`, silinmiş veya artık erişilemeyen proje `410 PROJECT_SUBMISSION_GONE`, geçersiz anahtar `400 VALIDATION_ERROR` döndürür. Bilinçli olarak ayrı bir başvuru açarken yeni anahtar kullan. Başlıksız eski API istemcileri her geçerli istekte yeni proje oluşturur.
@@ -194,7 +196,7 @@ Arayüz, başvuru anahtarını aynı tarayıcı sekmesinde öğrenciye göre sak
 
 Danışman takibinde `approve` bekleyen projeyi etkinleştirir ve isteğe bağlı `decisionNote` alır. `reject` bekleyen projeyi reddeder ve görünür içerikli `decisionNote` ister. Başlık ve açıklamada da görünür içerik aranır. Birleşik Unicode karakterleri ve emoji dizileri kullanılabilir. `update_progress` etkin projede 0–99 arası tam sayı `progress` alır. `complete` etkin projeyi `%100` ile tamamlar. Her eylem yalnız kendisine ait alanları kabul eder.
 
-Proje tamamlanırken `pending` veya `approved` görüşme varsa `409 PROJECT_HAS_OPEN_MEETINGS` döner. Görüşme geçmişi bulunan projeyi silmek veya katılımcısını değiştirmek `409 PROJECT_HAS_MEETINGS` ile engellenir.
+Proje tamamlanırken `pending` veya `approved` görüşme varsa `409 PROJECT_HAS_OPEN_MEETINGS` döner. Silme ve katılımcı değişikliği için proje durumu uygun olduğunda geçmiş denetlenir. Görüşme geçmişi varsa `409 PROJECT_HAS_MEETINGS`, yalnızca geri bildirim geçmişi varsa `409 PROJECT_HAS_FEEDBACK` döner.
 
 Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değeri pozitif JSON tam sayısı olarak `expectedRevision` alanına yazılır. Onay için örnek gövde `{"action":"approve","expectedRevision":3}`. Ret aynı revizyon alanıyla birlikte `decisionNote` ister. Eksik veya geçersiz revizyon `400 VALIDATION_ERROR` döndürür. Başvuru değiştiyse yanıt `409 PROJECT_REVISION_CONFLICT` olur. Arayüz yeni detayı yükleyip danışmandan yeni karar almalıdır.
 
@@ -203,6 +205,13 @@ Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değer
 DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdeyi en fazla 64 KiB ile denetler. Bu sınırı aşan gövde `413 BODY_TOO_LARGE`, sınır içindeki boş olmayan gövde `400 UNEXPECTED_BODY` döndürür. Gzip ve diğer desteklenmeyen içerik kodlamalarına sahip gövdeler boyut kontrolünden önce `415 UNSUPPORTED_BODY` ile reddedilir. Sıkıştırılmış veri açılmaz. Gövdesiz istek `204` ile tamamlanır.
 
 Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+
+## Geri bildirim servis kuralları
+
+- Atanmış danışman etkin projeye geri bildirim yazar. Yazar doğrulanmış kimlikten alınır. Yalnız projedeki öğrenci ve danışman geçmişi okur. Tamamlanmış projede geçmiş okunabilir. Servis işlemleri oluşturma ve listelemedir.
+- `feedback` UTF-8 metni ve UTC oluşturulma anını saklar. Servis ve model Node.js ile boş, görünürde boş ve biçimsiz Unicode metni reddeder. MySQL, `utf8mb4 TEXT` alanında NULL ve sıfır baytlı içeriği reddeder. Her iki katmanda üst sınır 65.535 UTF-8 bayttır. Doğrudan SQL yazımlarında görünürlük denetimi uygulama katmanı kadar kapsamlı değildir. Liste `createdAt DESC, id DESC` sırasını kullanır. Bileşik yabancı anahtar, kaydın yazarını projenin atanmış danışmanına bağlar.
+- Yazım önce projeyi, ardından katılımcıları artan kimlik sırasıyla kilitler. Geçmiş, proje silmeyi ve katılımcı değiştirmeyi servis katmanında `409 PROJECT_HAS_FEEDBACK` ile engeller. Geçerli proje tamamlama işlemi geçmişi korur.
+- REST API aşamasında aynı işlem anahtarıyla gönderilen aynı içeriğin mevcut sonucu döndürmesi ve farklı içeriğin `409` ile reddedilmesi planlanıyor. Aynı metni içeren bağımsız geri bildirimler ayrı işlemlerdir.
 
 ## Görüşme ajandası
 

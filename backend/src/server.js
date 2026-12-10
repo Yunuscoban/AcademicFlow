@@ -3,6 +3,7 @@ const { resolve, join } = require('node:path');
 const { createApp } = require('./app');
 const { readAuthConfig } = require('./config/auth');
 const { createDatabase } = require('./config/database');
+const { defineFeedback } = require('./models/feedback');
 const { defineMeeting } = require('./models/meeting');
 const { defineProject } = require('./models/project');
 const { defineUser } = require('./models/user');
@@ -24,6 +25,7 @@ function start() {
   const User = defineUser(database);
   const Project = defineProject(database, User);
   const Meeting = defineMeeting(database, Project);
+  const Feedback = defineFeedback(database, Project, User);
   const app = createApp({
     database,
     frontendDirectory: existsSync(join(frontendDirectory, 'index.html'))
@@ -31,7 +33,7 @@ function start() {
       : undefined,
     localHttp,
     auth: { User, config: readAuthConfig(localHttp) },
-    projects: createProjectService(Project, User, Meeting),
+    projects: createProjectService(Project, User, Meeting, Feedback),
     meetings: createMeetingService({ Meeting, Project, User }),
   });
 

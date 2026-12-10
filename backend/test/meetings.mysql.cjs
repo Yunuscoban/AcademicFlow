@@ -16,6 +16,7 @@ test('meeting workflow on isolated MySQL', async (t) => {
 
   const { createDatabase } = require('./src/config/database');
   const { defineMeeting } = require('./src/models/meeting');
+  const { defineFeedback } = require('./src/models/feedback');
   const { defineProject } = require('./src/models/project');
   const { defineUser } = require('./src/models/user');
   const { createMeetingService } = require('./src/services/meeting.service');
@@ -29,7 +30,7 @@ test('meeting workflow on isolated MySQL', async (t) => {
     const Meeting = defineMeeting(database, Project);
     let time = at(1, 0);
     const service = createMeetingService({ Meeting, Project, User }, { now: () => time });
-    const projects = createProjectService(Project, User, Meeting);
+    const projects = createProjectService(Project, User, Meeting, defineFeedback(database, Project, User));
     const password = randomBytes(32).toString('hex');
     const passwordHash = await require('bcrypt').hash(password, 12);
     const account = (name, role) => User.create({ fullName: name, email: `meeting-${name}@example.test`, role, passwordHash });

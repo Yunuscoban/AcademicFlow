@@ -65,7 +65,7 @@ function publicProject(project, student, advisor) {
   };
 }
 
-function createProjectService(Project, User, Meeting) {
+function createProjectService(Project, User, Meeting, Feedback) {
   const database = Project.sequelize;
 
   async function listAdvisors() {
@@ -135,6 +135,14 @@ function createProjectService(Project, User, Meeting) {
     }
   }
 
+  async function requireNoProjectHistory(project, transaction) {
+    await requireNoMeetings(project, transaction);
+    const entry = await Feedback.findOne({
+      attributes: ['id'], where: { projectId: project.id }, transaction, lock: transaction.LOCK.UPDATE,
+    });
+    if (entry) throw new HttpError(409, 'PROJECT_HAS_FEEDBACK', 'Projenin geri bildirim geçmişi var.');
+  }
+
   async function save(project, transaction) {
     await project.save({ transaction });
     await project.reload({ include: participantIncludes, transaction });
@@ -147,7 +155,7 @@ function createProjectService(Project, User, Meeting) {
     const { student, advisor } = lockedParticipants ?? await lockProjectParticipants(User, project, transaction, transaction.LOCK.SHARE);
     if (student?.role !== 'student' || advisor?.role !== 'advisor') throw invalidParticipants();
     if (fields?.some((field) => field === 'studentId' || field === 'advisorId')) {
-      await requireNoMeetings(project, transaction);
+      await requireNoProjectHistory(project, transaction);
     }
     await project.save({ transaction, validate: false });
     return publicProject(project, publicParticipant(student), publicParticipant(advisor));
@@ -232,7 +240,7 @@ function createProjectService(Project, User, Meeting) {
   function remove(actor, id) {
     return change(actor, id, async (project, transaction) => {
       requireStatus(project, editableStatuses);
-      await requireNoMeetings(project, transaction);
+      await requireNoProjectHistory(project, transaction);
       await project.destroy({ transaction });
     });
   }
