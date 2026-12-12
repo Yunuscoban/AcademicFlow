@@ -206,14 +206,18 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     await json(await advisorApi.patch(`/api/projects/${fixtures[0].id}/tracking`, {
       data: { action: 'reject', expectedRevision: fixtures[0].revision, decisionNote: 'Arşiv kapsamını ayrıntılandırın.' },
     }));
-    const rejectedQueue = (url) => url.pathname === '/api/projects' && url.searchParams.get('status') === 'rejected';
-    await page.route(rejectedQueue, (route) => route.abort('internetdisconnected'), { times: 1 });
+    await page.route('**/api/dashboard', async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      payload.data.projects = null;
+      await route.fulfill({ response, json: payload });
+    }, { times: 1 });
     await page.reload();
-    await visible('Başvuru durumu alınamadı.');
-    await link('Tüm projeler (12)').waitFor();
-    assert.equal(await page.locator('.project-table tbody tr').count(), 5);
+    await visible('Başvuru bilgileri alınamadı.');
+    await visible('Yaklaşan onaylı görüşme yok.');
     await button('Tekrar dene').click();
     await link('Yeniden gönderilebilecek 1 başvuru').waitFor();
+    await link('Tüm projeler (12)').waitFor();
     await checkLayout(page, 'overview-student', screenshots);
     await link('Yeniden gönderilebilecek 1 başvuru').click();
     await page.waitForURL('**/projects?status=rejected');

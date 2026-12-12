@@ -66,11 +66,6 @@
 .project-meetings-links { border-top: 1px solid var(--desk-line); padding-top: .9rem; }
 .project-meetings-links .workspace-actions { margin-top: .5rem; }
 .project-meetings-links a { display: inline-flex; min-height: 2.75rem; align-items: center; gap: .3rem; }
-.meeting-overview { border-block: 1px solid var(--desk-line); padding-block: 1rem; display: grid; gap: .55rem; }
-.meeting-overview .workspace-section-heading { padding: 0; }
-.meeting-overview time { color: var(--color-accent); font-weight: 700; }
-.meeting-overview p { overflow-wrap: anywhere; color: var(--color-muted); }
-.meeting-overview > a { justify-self: start; display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 @media (max-width: 65rem) {
   .agenda-week { grid-template-columns: minmax(0, 1fr); }

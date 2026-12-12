@@ -41,7 +41,7 @@ export async function runFeedbackScenarios(context, base, student, advisor, scre
 
   async function fromProjectList(title) {
     await link('Projeler').click();
-    await link(title).click();
+    await page.getByRole('table', { name: 'Proje kayıtları' }).getByRole('link', { name: title, exact: true }).click();
     await link('Geri bildirim günlüğünü aç').click();
     await heading().waitFor();
   }

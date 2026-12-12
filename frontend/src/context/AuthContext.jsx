@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(checkingSession);
+  const [verifyingSession, setVerifyingSession] = useState(false);
   const pendingCheck = useRef(null);
   const changingSession = useRef(false);
   const explicitlySignedOut = useRef(false);
@@ -20,13 +21,17 @@ export function AuthProvider({ children }) {
 
     const controller = new AbortController();
     pendingCheck.current = controller;
+    setVerifyingSession(true);
     try {
       const user = await authApi.me(controller.signal);
       if (!controller.signal.aborted) setSession(authenticatedSession(user));
     } catch (error) {
       if (!controller.signal.aborted) setSession((previous) => failedSession(previous, error));
     } finally {
-      if (pendingCheck.current === controller) pendingCheck.current = null;
+      if (pendingCheck.current === controller) {
+        pendingCheck.current = null;
+        setVerifyingSession(false);
+      }
     }
   }, []);
 
@@ -69,10 +74,12 @@ export function AuthProvider({ children }) {
     if (changingSession.current) throw new AuthError('SESSION_BUSY');
     changingSession.current = true;
     cancelCheck();
+    setVerifyingSession(true);
     try {
       await action();
     } finally {
       changingSession.current = false;
+      setVerifyingSession(false);
     }
   }
 
@@ -107,7 +114,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, retrySession, refreshSession: checkSession, login, logout }}>
+    <AuthContext.Provider value={{ session, verifyingSession, retrySession, refreshSession: checkSession, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -118,6 +118,8 @@ Koşum, proje akışlarının ardından görüşme talebi, onay, ret, iptal ve s
 
 Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı tarayıcıya ulaşmayan başvuru, düzenleme sırasında değişen proje durumu, liste işlemlerinden sonraki klavye odağı ve form kenarlığı kontrastı sınanır. Ekran görüntüsü almak için çalıştırmadan önce PowerShell'de `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarla. Yazı tipleri ve sonlu animasyonlar tamamlandıktan sonra 360, 768 ve 1440 piksel genişliklerde alınan görüntüler `.cache/academicflow-screens-*` altında saklanır. Tarayıcı senaryoları örnek hesapları kullanır.
 
+Genel bakış senaryosu iki rolün gerçek verilerini, boş hesabı, geri bildirim bağlantısını, kısmi ve tam API hatasını ve gecikmiş yanıtı sınar. Panel için 320 piksel genişlik de kontrol edilir.
+
 ## Sürekli entegrasyon
 
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
@@ -135,7 +137,7 @@ CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git 
 | `/login` | Öğrenci ve danışman için ortak giriş. |
 | `/register` | Öğrenci kaydı. Kayıt tamamlandığında giriş ekranı açılır. |
 | `/dashboard` | Oturumdaki role göre ilgili panele yönlendirir. |
-| `/dashboard/student`, `/dashboard/advisor` | Son projeler, hesap bilgileri ve role göre yeniden gönderilebilecek veya incelenecek başvuruların sayısı ile filtreli liste bağlantısı. |
+| `/dashboard/student`, `/dashboard/advisor` | Role göre işlem kuyruğu, proje toplamları ve ilerleme, görüşme ajandası ve son geri bildirimler. |
 | `/projects` | Rol kapsamındaki projeler. Başlık, tür, durum ve sayfa seçimi URL'de saklanır. |
 | `/projects/:projectId` | Açıklama, katılımcılar, ilerleme, karar notu ve duruma göre yapılabilen işlemler. |
 | `/projects/new`, `/projects/:projectId/edit` | Öğrenci başvuru ve düzenleme formları. Danışman seçimi gerçek dizine bağlıdır. |
@@ -208,6 +210,16 @@ DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdey
 
 Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
 
+## Rol odaklı genel bakış
+
+Öğrenci genel bakışta proje durumlarını, etkin projelerin ilerlemesini, düzeltilip yeniden gönderilebilecek başvuruları, bekleyen görüşmeleri ve danışman notlarını görür. Danışman karar bekleyen başvuruları ve görüşme taleplerini, atandığı öğrencilerin sayısını, etkin projeleri ve yazdığı son notları görür. Satırlar proje detayına, ilgili görüşme filtresine veya projenin geri bildirim günlüğüne gider.
+
+`GET /api/dashboard` oturum gerektirir, sorgu parametresi kabul etmez ve `Cache-Control: no-store` ile `{ data: { asOf, viewer, projects, meetings, feedback } }` döndürür. Sunucu `viewer` alanındaki kimliği ve rolü doğrulanmış oturumdan alır. Arayüz yalnızca kimliği doğrulanmış oturumla eşleşen verileri gösterir. Oturum kontrolü sürerken panel verileri gizlenir.
+
+Toplamlar ve listeler aynı MySQL `REPEATABLE READ` işleminde okunur. Proje toplamı etkin, onay bekleyen, tamamlanan ve reddedilen başvuruları içerir. Öğrenci reddedilenleri yeniden gönderilebilir başvuru olarak görür. Danışmanın öğrenci sayısı `/api/students` diziniyle aynı kapsamdadır ve etkin veya tamamlanmış projesi olan benzersiz öğrencileri sayar. Etkin proje listesi beş, başvuru kuyruğu ve her görüşme veya geri bildirim listesi dört kayıtla sınırlıdır. Etkin projeler ve öğrenciye dönen başvurular son güncellenenden, danışman kuyruğu en eski güncellenenden başlar. Bekleyen ve yaklaşan görüşmeler başlangıç zamanına göre artan sıradadır ve yaklaşan liste yalnız `asOf` sonrasında başlayan onaylı görüşmeleri içerir. Notlar en yeni tarihten başlar ve en çok 220 karakterlik düz metin özeti içerir. Eşit zamanlarda kimlik sırası kullanılır. Tarih ve saatler panelde İstanbul saatine çevrilir.
+
+Bir bölüm okunamazsa o bölüm `null`, boş listeler ise `[]` döner. Tüm bölümler okunamazsa uç standart `500` hata yanıtını kullanır. Mevcut proje, görüşme ve geri bildirim uçlarının sözleşmeleri geçerliliğini korur.
+
 ## Geri bildirim günlüğü
 
 Proje detayındaki **Geri bildirim günlüğünü aç** bağlantısı, `/projects/:projectId/feedback` sayfasına gider. Öğrenci ve danışman kendi projelerindeki notları sayfalı olarak okur. Yazar ve İstanbul saatine göre tarih her notla birlikte görünür. Metin satır sonları korunarak düz metin olarak gösterilir.
@@ -240,7 +252,7 @@ Yazım önce projeyi, ardından katılımcıları artan kimlik sırasıyla kilit
 - `/meetings` iki role açıktır. Haftalık görünüm görüşmeleri İstanbul'daki başlangıç gününe yerleştirir. Dar ekranda günler dikey olarak sıralanır. Arayüz gerekli API sayfalarını okuyup haftayı tamamlar. Tüm kayıtlar görünümü proje ve durum filtrelerini ve sayfa numarasını sunucuya iletir.
 - Öğrenciler `/meetings/new` veya etkin proje detayından talep açabilir. Form İstanbul saatini açık ofsetli ISO 8601'e çevirir ve desteklenmeyen tarihleri ilgili alanda bildirir. Sonucu belirsiz bir talebin anahtarı ve içeriği, öğrenciye özel bir `sessionStorage` kaydında aynı sekme için korunur. Depolama geri geldiğinde form, pencere yeniden odaklandığında veya gönderim denendiğinde eski talebi bulur. Gönderim kullanıcının onayını bekler ve yeni taslak ayrı kalır. Anahtarın saklandığı doğrulanınca istek gönderilir. Başarılı veya kesin olarak reddedilmiş taleplerin tekrar kaydı temizlenir.
 - Görüşme ayrıntısı rol ve duruma uygun işlemleri, karar gerekçesini ve sonucu gösterir. Görüşme bitişi geçince, açık diyalogdaki tamamlama seçeneği güncellenir. Durum isteği belirsiz veya çakışmalıysa arayüz proje filtreli listeden güncel kaydı arar. Seçili işlem geçersiz hale gelirse odak diyalog başlığına taşınır. Kullanıcının kararı otomatik tekrarlanmaz. Ajandadaki çakışma işareti yüklenen takvim kayıtlarına dayanır. Sunucu tüm yetkili katılımcı kayıtlarında çakışmayı kontrol eder.
-- Genel bakış en yakın onaylı görüşmeyi ve bekleyen talep sayısını API'den alır. Proje detayı ilgili görüşme geçmişine bağlantı verir.
+- Genel bakış yaklaşan onaylı görüşmeler ile bekleyen talepleri planlanan başlangıç sırasıyla gösterir. Proje detayı ilgili görüşme geçmişine bağlantı verir.
 
 ## Görüşme listeleme API'si
 

@@ -2,6 +2,7 @@
 @import "./workspace.css";
 @import "./meetings.css";
 @import "./feedback.css";
+@import "./dashboard.css";
 
 @theme {
   --font-sans: "Segoe UI", system-ui, sans-serif;

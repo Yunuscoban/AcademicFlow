@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **12 Aralık 2026**. Aşama **geri bildirim arayüzü**.
+Son güncelleme **13 Aralık 2026**. Aşama **rol odaklı genel bakış**.
 
 ## 1. Hedef ve iş akışları
 
@@ -94,7 +94,7 @@ Tüm yollar `/api` önekini kullanır. Yol kimlikleri pozitif tam sayıdır. Ba�
 | POST | `/auth/login` | İki rol için ortak giriş ve oturum çerezi. | 200 |
 | GET | `/auth/me` | Oturumdaki kullanıcının kimliği ve rolü. | 200 |
 | POST | `/auth/logout` | Oturum çerezini temizler, tekrar çağrılabilir. | 204 |
-| GET | `/dashboard` | Her rol için erişilebilir projelerin özetleri ve yaklaşan onaylı görüşmeler. Danışman öğrenci sayısını da görür. | 200 |
+| GET | `/dashboard` | Oturum kapsamındaki proje toplamları, etkin projeler, rolün başvuru kuyruğu, yaklaşan onaylı görüşmeler, bekleyen talepler ve son geri bildirimler. Danışman benzersiz öğrenci sayısını da görür. | 200, 400, 401, 403, 500 |
 | GET | `/advisors` | Öğrenci için danışman dizini. Kimlik ve görünen ad döner. | 200 |
 | GET | `/students` | Danışmanın kendi etkin ve tamamlanmış projelerinden türetilen tekil öğrenci listesi. | 200 |
 | GET | `/projects` | Öğrencinin kendi projeleri veya danışmana yönlendirilmiş projeler. Arama, filtre, sayfalama. | 200 |
@@ -137,7 +137,7 @@ Yeni talep anahtarı görüşme satırında saklanır. Proje kilidi altında ayn
 | Ekran | Rota | Kullanıcı akışı |
 |---|---|---|
 | Giriş ve öğrenci kaydı | `/login`, `/register` | Etiketli form, alan hataları, parola görünürlüğü ve başarılı girişte role uygun panel. Kayıt tamamlandığında giriş ekranı açılır. |
-| Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Hesap bilgileri, gerçek API'den son projeler ve role göre ortak gezinme. |
+| Kişisel panel | `/dashboard`, `/dashboard/student`, `/dashboard/advisor` | Role göre işlem kuyruğu, proje toplamları ve ilerleme, İstanbul saatine göre görüşme ajandası ve son geri bildirimler. |
 | Proje listesi | `/projects` | Arama, durum ve tür filtreleri, sayfa kontrolleri, yeni proje bağlantısı. Filtreler adres çubuğuna yansır. |
 | Proje detayı | `/projects/:projectId` | Durum, ilerleme, katılımcılar, karar gerekçesi ve yetkiye uygun işlemler. Görüşme geçmişine, geri bildirim günlüğüne ve etkin öğrenci projesinden görüşme talebine bağlantı. |
 | Geri bildirim günlüğü | `/projects/:projectId/feedback` | Öğrenci ve danışman için yazarlı, tarihli ve sayfalı geçmiş. Etkin projede danışman önizlemesi ve doğrulanmış anahtarla gönderim. |
@@ -177,7 +177,7 @@ Liste filtreleri ve sayfa bilgisi URL'ye yazılır. Önceki okuma istekleri gezi
 | Kimlik ve yetkilendirme (10) | Öğrenci kayıt olup giriş yapar. Operatörün açtığı danışman hesabı giriş yapar. Açık kayıtta danışman isteği reddedilir. Parola bcrypt hash biçiminde saklanır. Oturum olmadan 401, yanlış rolle 403, başka kullanıcıya ait ayrıntıda 404 alınır. | Kayıt, iki rolle giriş, bcrypt, JWT oturumu, rol denetimi ve proje kapsamı doğrulandı. Görüşme listeleme ve yazma uçlarında rol ve proje sahipliği HTTP üzerinden sınandı. |
 | Güvenlik (10) | İstek şemaları geçersiz alanları reddeder. ORM sorguları girdiyi veri olarak işler. Kullanıcı metni arayüzde HTML çalıştırmadan görüntülenir. Geçersiz Origin 403, giriş sınırı 429 verir. Çerez ve güvenlik başlıkları incelenir. Git ve teslim içeriği gizli değerler için kontrol edilir. | Kimlik ve proje API'lerinde girdi, Origin ve oturum kapsamı doğrulandı. Proje yanıtlarının alan listeleri ve bağlı arama değerleri gerçek MySQL'de sınandı. Kalan ekran ve teslim denetimleri planlandı. |
 | Docker Compose (10) | İlk yerel ortam ayarından sonra boş volume ile `docker compose up --build` hem uygulamayı hem MySQL'i çalıştırır. Sağlık kontrolleri geçer, migration uygulanır, oturum açılır ve yeniden oluşturma sonrası veri korunur. | Ayrı Compose projesinde üretim frontend'i, gerçek MySQL, tarayıcı kaydı ve iki rolün girişi doğrulandı. |
-| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 287 backend Jest/Supertest ve 44 frontend Node.js testi geçti. İzole MySQL'de proje ve görüşme regresyonları, geri bildirim API yetkileri, sıralama, sayfalama, Unicode, tekrar gönderim, eşzamanlı yazımlar ve migration'lar sınandı. |
+| Jest testleri (10) | En az beş anlamlı test çalıştırılıp sonuçları raporlanır. Kapsam kayıt ve rol yükseltme engeli, hatalı oturum, kaynak sahipliği, ana liste, proje durum geçişi, FK ve eşzamanlı görüşme onayını içerir. | 291 backend Jest/Supertest ve 44 frontend Node.js testi geçti. İzole MySQL'de genel bakışta rol kapsamı, sayfalama sınırını aşan toplamlar, anlık görüntü tutarlılığı ve zaman sınırları ile mevcut proje, görüşme, geri bildirim ve migration regresyonları sınandı. |
 | Git geçmişi (10) | `.gitignore` bulunur. En az dört farklı haftada en az 20 gerçek ve anlamlı commit, açıklayıcı mesaj ve tarihler üzerinden incelenir. Bağımlılık, derleme çıktısı ve gerçek ortam dosyaları izlenen dosya listesinde yer almaz. | Sekiz commit ve GitHub bağlantısı mevcut. Hafta ve commit hedefi sürüyor. |
 | README ve teslim (5) | README'de çalışan kurulum ve test adımları, teknoloji listesi, öğrenci ve danışman için örnek hesap bilgileri ve yerel parola belirleme yöntemi, gerçek uygulamadan 3–5 görüntü ve dürüst yapay zekâ açıklaması bulunur. Teslim arşivi ve ADYS koşulları denetlenir. | Kurulum, çalışma, test ve yapay zekâ kullanımı belgelendi. Uygulama ekran görüntüleri ve teslim denetimi planlandı. |
 
@@ -290,3 +290,7 @@ Görev 008 görsel iyileştirmesiyle genel bakış başlığı ve eylemleri ilk 
 **Görev 014.** Proje detayından açılan geri bildirim günlüğü, öğrenci ve danışman için İstanbul tarihleriyle sayfalı geçmiş sunuyor. Atanmış danışman etkin projede metni önizleyip gönderebiliyor. Gerçek Chrome ve izole Compose/MySQL ile iki rol, sayfalama, düz metin ve uzun Unicode içerik, yanıt kaybından sonra tamamlanmış projede kayıt kurtarma, depolama erişiminin geri gelmesi, gecikmiş yanıtlar ve klavye odağı doğrulandı. 287 backend ve 42 frontend testi, üretim derlemesi, izole Compose servis sağlığı, `actionlint` ve `git diff --check` geçti. 360, 768 ve 1440 piksel görüntüleri `.cache/academicflow-screens-su8O7q` altında. Bu değişikliklerin GitHub Actions çalıştırması bekliyor.
 
 **Görev 014 denetim düzeltmeleri.** Gönderilmemiş taslaklar kullanıcı ve proje bazında sekme belleğinde tutuluyor. Sayfadan ayrılma ve çıkış uyarıları taslağın kaybolabileceği durumları bildiriyor. Depolama denetimi yazmayı ve geri okumayı doğruluyor. Önceki başarı mesajı yeni gönderim denemesi başladığında temizleniyor. Gerçek Chrome ve izole MySQL ile kota hatası sırasında gezinme, depolama kurtarma, başarısız ikinci gönderim ve eski GET ile POST yanıtlarının tarayıcıda okunmasından sonraki ekran durumu sınandı. 287 backend ve 44 frontend testi, üretim derlemesi ve `git diff --check` geçti.
+
+**Görev 015.** Öğrenci ve danışman panelleri, oturuma göre kapsamlanan `GET /api/dashboard` üzerinden proje toplamlarını ve ilerlemeyi, rolün başvuru kuyruğunu, İstanbul saatine göre görüşmeleri ve son geri bildirimleri gösteriyor. Sınırlı özetler ve sayfalamadan bağımsız toplamlar izole MySQL ve gerçek HTTP üzerinde doğrulandı. 290 backend ve 44 frontend testi, gerçek Chrome senaryoları, üretim derlemesi, izole Compose sağlık kontrolleri, `actionlint` ve `git diff --check` geçti. 320, 360, 768 ve 1440 piksel görüntüleri `.cache/academicflow-screens-tojReg` altında. Bu değişikliklerin GitHub Actions çalıştırması bekliyor.
+
+**Görev 015 denetim düzeltmeleri.** Genel bakış yalnızca yanıttaki `viewer` kimliği ve rolü doğrulanmış oturumla eşleştiğinde verileri gösteriyor. Chrome'da başka hesapla değişen oturum çerezi ve geciktirilen oturum doğrulaması sınandı. Proje toplamları, listeler ve diğer özetler aynı `REPEATABLE READ` anlık görüntüsünden okunuyor. İzole MySQL'de toplamlar okunduktan sonra başka bağlantıdan proje onayı işlendi ve ilk yanıtın aynı anlık görüntüde kaldığı doğrulandı. Kısmi hata davranışı korundu, danışman sayacı öğrenci diziniyle eşlendi ve reddedilen projeler dağılıma eklendi. 291 backend ve 44 frontend testi, üretim derlemesi ve `git diff --check` geçti.

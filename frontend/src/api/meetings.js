@@ -46,18 +46,6 @@ export async function loadMeetingWeek(week, signal, read = list) {
   return Array.from(records.values()).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id - b.id);
 }
 
-export async function loadUpcomingMeeting(_path, signal) {
-  const now = Date.now();
-  let next;
-  await scanPages((filters, nextSignal) => list({ ...filters, status: 'approved' }, nextSignal), (items) => {
-    for (const meeting of items) {
-      if (Date.parse(meeting.startsAt) > now) next = meeting;
-    }
-    return items.length > 0 && Date.parse(items.at(-1).startsAt) <= now;
-  }, signal);
-  return next ?? null;
-}
-
 export async function reloadMeeting(meeting, signal) {
   let current;
   await scanPages((filters, nextSignal) => list({ ...filters, projectId: meeting.projectId }, nextSignal), (items) => {

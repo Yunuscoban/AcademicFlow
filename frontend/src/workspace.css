@@ -82,26 +82,8 @@ body:has(.workspace-main) {
 .workspace-state:has(.project-empty-guide) { display: grid; gap: .3rem; padding-block: .95rem .4rem; }
 .project-empty-guide { max-width: 54ch; font-size: .935rem; line-height: 1.55; }
 .project-empty-guide a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
-.overview-queue {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .15rem 1rem;
-  padding: .35rem .85rem;
-  border-left: 2px solid #829c89;
-  background: var(--desk-wash);
-  color: var(--color-muted);
-  font-size: .875rem;
-}
-.overview-queue h2 { color: var(--color-ink); font-weight: 650; }
-.overview-queue > :is(p, a), .overview-queue-message { display: flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
-.overview-queue-message { flex-wrap: wrap; gap: .2rem .8rem; }
-.overview-queue-message button { min-height: 2.75rem; text-decoration: underline; }
-.workspace-account { border-top: 1px solid var(--desk-line); padding-top: 1.35rem; }
-.workspace-account dl { display: flex; gap: .75rem 2.2rem; flex-wrap: wrap; margin-top: .85rem; }
-.workspace-account dt, .project-inspector dt { color: var(--color-muted); font-size: .78rem; }
-.workspace-account dd, .project-inspector dd { font-weight: 600; overflow-wrap: anywhere; }
+.project-inspector dt { color: var(--color-muted); font-size: .78rem; }
+.project-inspector dd { font-weight: 600; overflow-wrap: anywhere; }
 
 .project-filters {
   display: grid;
