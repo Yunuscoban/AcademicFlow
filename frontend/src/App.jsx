@@ -10,6 +10,7 @@ import { DirectoryPage } from './pages/DirectoryPage.jsx';
 import { MeetingRequestPage } from './pages/MeetingRequestPage.jsx';
 import { MeetingsPage } from './pages/MeetingsPage.jsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.jsx';
+import { ProjectFeedbackPage } from './pages/ProjectFeedbackPage.jsx';
 import { ProjectFormPage } from './pages/ProjectFormPage.jsx';
 import { ProjectListPage } from './pages/ProjectListPage.jsx';
 import { DashboardRedirect, GuestOnly, RequireRole, RequireSession } from './routes/SessionRoutes.jsx';
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="/projects" element={<ProjectListPage />} />
               <Route path="/meetings" element={<MeetingsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/projects/:projectId/feedback" element={<ProjectFeedbackPage />} />
               <Route element={<RequireRole role="student" />}>
                 <Route path="/dashboard/student" element={<DashboardPage />} />
                 <Route path="/advisors" element={<DirectoryPage />} />

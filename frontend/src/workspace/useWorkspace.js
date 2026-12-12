@@ -21,7 +21,11 @@ export function useWorkspaceResource(path, load = workspaceApi.read) {
   }, [path, load, generation, refreshSession]);
 
   const current = result?.path === path && result.load === load && result.generation === generation ? result : null;
-  return { data: current?.data, error: current?.error, reload: () => setGeneration((value) => value + 1) };
+  return {
+    data: current?.data, error: current?.error,
+    previousData: result?.path === path ? result?.data : undefined,
+    reload: () => setGeneration((value) => value + 1),
+  };
 }
 
 export function useWorkspaceMutation() {

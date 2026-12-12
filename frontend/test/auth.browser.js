@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { runFeedbackScenarios } from './feedback.browser.js';
 import { runMeetingScenarios } from './meetings.browser.js';
 import { runProjectScenarios } from './projects.browser.js';
 
@@ -469,6 +470,7 @@ async function main() {
       await runScenarios(context, base, screenshots);
       await runProjectScenarios(context, base, student, advisor, secondAdvisor, screenshots, checkLayout);
       await runMeetingScenarios(context, base, student, advisor, screenshots, checkLayout, (...args) => seedPastMeeting(env, ...args));
+      await runFeedbackScenarios(context, base, student, advisor, screenshots, checkLayout);
     } catch (error) {
       console.error(`Recent auth responses: ${responses.slice(-12).join(', ')}`);
       throw error;

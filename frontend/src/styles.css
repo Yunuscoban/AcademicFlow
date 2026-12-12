@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./workspace.css";
 @import "./meetings.css";
+@import "./feedback.css";
 
 @theme {
   --font-sans: "Segoe UI", system-ui, sans-serif;

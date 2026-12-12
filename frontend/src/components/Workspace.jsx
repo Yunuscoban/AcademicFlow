@@ -4,6 +4,7 @@ import { authErrorMessage } from '../api/auth.js';
 import { projectPath, workspaceErrorMessage } from '../api/workspace.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardPath, roleLabels } from '../routes/paths.js';
+import { clearFeedbackDrafts, hasFeedbackDrafts } from '../workspace/feedback-drafts.js';
 import { formatProjectDate, projectStatuses, projectTypes } from '../workspace/projects.js';
 
 export function WorkspaceLayout() {
@@ -14,11 +15,13 @@ export function WorkspaceLayout() {
 
   async function signOut() {
     if (signingOut.current) return;
+    if (hasFeedbackDrafts(user.id) && !window.confirm('Gönderilmemiş geri bildirim taslaklarınız çıkış yaptığınızda silinecek. Çıkış yapılsın mı?')) return;
     signingOut.current = true;
     setPending(true);
     setFailure('');
     try {
       await logout();
+      clearFeedbackDrafts(user.id);
     } catch (error) {
       setFailure(`Çıkış doğrulanamadı. ${authErrorMessage(error)}`);
     } finally {

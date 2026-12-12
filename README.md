@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı, proje çalışma alanı ve görüşme ajandası hazır.** Öğrenciler başvurularını takip eder ve etkin projeleri için görüşme ister. Danışmanlar başvuruları değerlendirir, proje ilerlemesini yönetir ve görüşme sonuçlarını kaydeder. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Geri bildirim REST API'si hazır ve arayüzü sonraki aşamadadır. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+**Giriş, öğrenci kaydı, proje çalışma alanı, görüşme ajandası ve geri bildirim günlüğü hazır.** Öğrenciler başvurularını takip eder, etkin projeleri için görüşme ister ve danışman notlarını okur. Danışmanlar proje ilerlemesini yönetir, görüşme sonuçlarını kaydeder ve geri bildirim yazar. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -114,7 +114,7 @@ npm.cmd run test:browser --prefix frontend
 
 Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
 
-Koşum, proje akışlarının ardından görüşme talebi, onay, ret, iptal ve sonuç kaydını sınar. Chrome `America/New_York` saat dilimindeyken İstanbul tarih ve saatleri, kayıp yazma yanıtları, depolama hataları ve birden fazla sayfaya yayılan haftalık ajanda doğrulanır. Windows PowerShell'de ekran görüntüleri için komuttan önce `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarlanabilir. Görüntüler `.cache/academicflow-screens-*` altında tutulur.
+Koşum, proje akışlarının ardından görüşme talebi, onay, ret, iptal ve sonuç kaydını sınar. Chrome `America/New_York` saat dilimindeyken İstanbul tarih ve saatleri, kayıp yazma yanıtları, depolama hataları ve birden fazla sayfaya yayılan haftalık ajanda doğrulanır. Geri bildirim senaryoları önizleme, öğrenci ve danışman erişimi, sayfalama, depolama kurtarma, tamamlanmış proje ve geciken proje yanıtlarını kapsar. Windows PowerShell'de ekran görüntüleri için komuttan önce `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarlanabilir. Görüntüler `.cache/academicflow-screens-*` altında tutulur.
 
 Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı tarayıcıya ulaşmayan başvuru, düzenleme sırasında değişen proje durumu, liste işlemlerinden sonraki klavye odağı ve form kenarlığı kontrastı sınanır. Ekran görüntüsü almak için çalıştırmadan önce PowerShell'de `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarla. Yazı tipleri ve sonlu animasyonlar tamamlandıktan sonra 360, 768 ve 1440 piksel genişliklerde alınan görüntüler `.cache/academicflow-screens-*` altında saklanır. Tarayıcı senaryoları örnek hesapları kullanır.
 
@@ -207,6 +207,14 @@ Onay ve ret gövdesinde incelenen projenin detay yanıtındaki `revision` değer
 DELETE, `Content-Encoding` belirtilmediğinde veya `identity` olduğunda gövdeyi en fazla 64 KiB ile denetler. Bu sınırı aşan gövde `413 BODY_TOO_LARGE`, sınır içindeki boş olmayan gövde `400 UNEXPECTED_BODY` döndürür. Gzip ve diğer desteklenmeyen içerik kodlamalarına sahip gövdeler boyut kontrolünden önce `415 UNSUPPORTED_BODY` ile reddedilir. Sıkıştırılmış veri açılmaz. Gövdesiz istek `204` ile tamamlanır.
 
 Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmeyen veya tekrarlanan parametreler, bozuk yüzde kodlaması ve geçersiz UTF-8 `400` döndürür. Liste `{ data, meta: { page, pageSize, total } }` döndürür. Varsayılanlar sayfa 1 ve 10 kayıt, sayfa boyutu üst sınırı 50'dir. `q`, başlıkta alt dize arar ve `%` ile `_` karakterlerini düz metin olarak işler. Filtreler ve toplam aynı rol kapsamını kullanır. Sonuçlar `createdAt DESC, id DESC` sırasındadır. Proje yanıtlarındaki katılımcı nesneleri `id`, `fullName` ve `role` alanlarını içerir.
+
+## Geri bildirim günlüğü
+
+Proje detayındaki **Geri bildirim günlüğünü aç** bağlantısı, `/projects/:projectId/feedback` sayfasına gider. Öğrenci ve danışman kendi projelerindeki notları sayfalı olarak okur. Yazar ve İstanbul saatine göre tarih her notla birlikte görünür. Metin satır sonları korunarak düz metin olarak gösterilir.
+
+Atanmış danışman etkin projede notu önizler ve gönderir. Metin sayacı UTF-8 baytlarını gösterir. Anahtar ve gönderilen metin, kullanıcı ve proje kapsamında aynı sekmenin `sessionStorage` alanında doğrulanmadan istek başlamaz. Yanıt belirsizse **Aynı geri bildirimi tekrar gönder** işlemi, proje tamamlandıktan sonra da sonucu kurtarır. **Depolamayı tekrar kontrol et** düğmesi yazma ve geri okumayı sınar. Başarılı yanıt, ilgili kaydın bulunduğu sayfayı ve güncel toplamı gösterir.
+
+Gönderilmemiş taslaklar kullanıcı ve proje bazında açık sekmenin belleğinde tutulur ve uygulama içinde gezinirken korunur. Taslak varken çıkışta uyarı gösterilir. Tarayıcı desteklediğinde sekme kapatma ve sayfa yenilemede de uyarı gösterir. Bellekteki taslak, sekme yeniden yüklenirse kaybolabilir.
 
 ## Geri bildirim API'si
 

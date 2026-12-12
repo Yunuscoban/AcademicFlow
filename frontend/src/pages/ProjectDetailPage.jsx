@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { projectPath, workspaceApi, workspaceErrorMessage } from '../api/workspace.js';
+import { feedbackPath } from '../api/feedback.js';
 import { ProjectProgress, ProjectStatus, WorkspaceHeading, WorkspaceState } from '../components/Workspace.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { meetingQuery } from '../workspace/meetings.js';
@@ -126,6 +127,14 @@ function ProjectDetail({ id }) {
         <div className="project-detail">
           <div className="project-document">
             <section className="workspace-section"><h2>Açıklama</h2><p className="project-text">{project.description}</p></section>
+            <section className="workspace-section project-meetings-links">
+              <h2>Geri bildirim</h2>
+              <div className="workspace-actions">
+                <Link className="workspace-link" to={feedbackPath(id)} state={{ listQuery: location.state?.listQuery }}>
+                  Geri bildirim günlüğünü aç <span aria-hidden="true">↗</span>
+                </Link>
+              </div>
+            </section>
             <section className="workspace-section project-meetings-links">
               <h2>Görüşmeler</h2>
               <div className="workspace-actions">
