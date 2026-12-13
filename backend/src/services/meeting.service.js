@@ -4,6 +4,7 @@ const { isMeetingDate, isMeetingNote, readMeetingInput, readMeetingStatus, inval
 const { lockProjectParticipants } = require('./project-participants');
 
 const listAttributes = ['id', 'projectId', 'startsAt', 'endsAt', 'status', 'requestNote', 'decisionNote', 'outcome', 'createdAt', 'updatedAt'];
+const statusEvents = { approve: 'meeting_approved', reject: 'meeting_rejected', cancel: 'meeting_cancelled', complete: 'meeting_completed' };
 
 function publicMeeting(meeting) {
   return Object.fromEntries(listAttributes.map((attribute) => [attribute, meeting[attribute] ?? null]));
@@ -39,7 +40,7 @@ function requireNote(note) {
   if (!isMeetingNote(note)) throw new HttpError(400, 'VALIDATION_ERROR', 'Görüşme notu geçersiz.');
 }
 
-function createMeetingService({ Meeting, Project, User }, { now = () => new Date() } = {}) {
+function createMeetingService({ Meeting, Project, User, notifications }, { now = () => new Date() } = {}) {
   const database = Meeting.sequelize;
   const isolation = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
 
@@ -109,7 +110,11 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
       requireFuture(startsAt, now());
       await requireAvailable(project, { startsAt, endsAt }, transaction);
       requireFuture(startsAt, now());
-      return Meeting.create({ projectId: project.id, startsAt, endsAt, requestNote, requestKey }, { transaction });
+      const meeting = await Meeting.create({ projectId: project.id, startsAt, endsAt, requestNote, requestKey }, { transaction });
+      await notifications?.publish('meeting_requested', {
+        projectId: project.id, meetingId: meeting.id, actorId: actor.id, recipientId: project.advisorId,
+      }, transaction);
+      return meeting;
     });
   }
 
@@ -159,7 +164,12 @@ function createMeetingService({ Meeting, Project, User }, { now = () => new Date
           meeting.set({ status: 'completed', outcome });
           break;
       }
-      return meeting.save({ transaction });
+      await meeting.save({ transaction });
+      await notifications?.publish(statusEvents[action], {
+        projectId: project.id, meetingId, actorId: actor.id,
+        recipientId: actor.role === 'student' ? project.advisorId : project.studentId,
+      }, transaction);
+      return meeting;
     });
   }
 

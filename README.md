@@ -57,6 +57,8 @@ MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTT
 
 `20261211000100-add-feedback-request-key.js` geri bildirimlere `NULL` olabilen `request_key` sütunu ve proje kapsamında benzersiz indeks ekler. Mevcut satırlar korunur. Yarım kalan migration, mevcut sütun ve indeks tanımı uyumluysa devam eder. Anahtar saklayan bir kayıt varsa geri alma reddedilir. [MySQL atomik DDL](https://dev.mysql.com/doc/refman/8.4/en/atomic-ddl.html)
 
+`20261213000100-create-notifications.js` bildirim tablosunu ve ilişkilerini tek DDL işlemiyle ekler. Mevcut akademik kayıtlar için geriye dönük bildirim oluşturulmaz. DDL sonrası kesintide CLI, mevcut tablo tanımını doğrulayıp metadata kaydını tamamlar. Şema uyumsuzsa işlem durur. Bildirim bulunan tabloda geri alma reddedilir.
+
 1. Mevcut Compose projesi, `.env` ve `mysql_data` volume'u ile devam et. Başlamadan önce migration durumunu kontrol et ve veritabanı yedeği al. `projects` zaten varsa eski atamaları ve yalnız boşluk karakterlerinden oluşan metinleri denetle. MySQL tabloyu yeniden oluşturabileceği için yükseltmeyi uygulama yazımlarının durduğu bir bakım aralığında yap.
 2. `docker compose up -d --build --wait` ile uygulamayı başlat. Ardından `docker compose exec -T app npm run db:migrate:status` ile proje migration'larının `up` olduğunu ve `/api/health` yanıtını doğrula.
 3. Uyuşmayan eski bir kayıt nedeniyle ileri migration durursa geçerli katılımcı ya da metin değerini kayıt sahibiyle doğrula ve açıkça düzelt. `users_id_role_unique` indeksi proje tablosunun değişikliğinden önce tamamlanmış olabilir. Bir kesintiden sonra gerçek tablo tanımlarını `SequelizeMeta` ile karşılaştır ve ileri migration'ı tekrar çalıştır.
@@ -219,6 +221,35 @@ Proje uçlarında sorgu parametrelerini `GET /api/projects` kabul eder. Bilinmey
 Toplamlar ve listeler aynı MySQL `REPEATABLE READ` işleminde okunur. Proje toplamı etkin, onay bekleyen, tamamlanan ve reddedilen başvuruları içerir. Öğrenci reddedilenleri yeniden gönderilebilir başvuru olarak görür. Danışmanın öğrenci sayısı `/api/students` diziniyle aynı kapsamdadır ve etkin veya tamamlanmış projesi olan benzersiz öğrencileri sayar. Etkin proje listesi beş, başvuru kuyruğu ve her görüşme veya geri bildirim listesi dört kayıtla sınırlıdır. Etkin projeler ve öğrenciye dönen başvurular son güncellenenden, danışman kuyruğu en eski güncellenenden başlar. Bekleyen ve yaklaşan görüşmeler başlangıç zamanına göre artan sıradadır ve yaklaşan liste yalnız `asOf` sonrasında başlayan onaylı görüşmeleri içerir. Notlar en yeni tarihten başlar ve en çok 220 karakterlik düz metin özeti içerir. Eşit zamanlarda kimlik sırası kullanılır. Tarih ve saatler panelde İstanbul saatine çevrilir.
 
 Bir bölüm okunamazsa o bölüm `null`, boş listeler ise `[]` döner. Tüm bölümler okunamazsa uç standart `500` hata yanıtını kullanır. Mevcut proje, görüşme ve geri bildirim uçlarının sözleşmeleri geçerliliğini korur.
+
+## Bildirim API'si
+
+Tüm uçlar oturum çerezi gerektirir ve `Cache-Control: no-store` döndürür. Alıcı oturumdan alınır. PATCH istekleri izinli `Origin` ile gövdesiz gönderilir.
+
+| İşlem | Başarı yanıtı |
+|---|---|
+| `GET /api/notifications?status=all&page=1&pageSize=10` | `200 { data, meta: { page, pageSize, total } }` |
+| `GET /api/notifications/unread-count` | `200 { data: { count } }` |
+| `PATCH /api/notifications/:notificationId/read` | `204`, gövde boş. Bulunmayan veya başka kullanıcıya ait bildirim `404 NOTIFICATION_NOT_FOUND` döndürür. |
+| `PATCH /api/notifications/read-all` | `200 { data: { updated } }`. Sayaç yalnız bu işlemde ilk defa okunan kayıtları içerir. |
+
+Liste `all`, `read` veya `unread` filtresini kabul eder. Varsayılan değerler `all`, sayfa 1 ve 10 kayıttır. Sayfa boyutu üst sınırı 50'dir. Liste `createdAt DESC, id DESC` sıralamasını kullanır. Filtreli toplam ve satırlar aynı `REPEATABLE READ` anlık görüntüsünden okunur. Yeni kayıtlar ayrı sayfa istekleri arasında sayfa sınırlarını değiştirebilir. Geçersiz sayısal bildirim kimlikleri ve geçersiz sorgular `400 VALIDATION_ERROR` döndürür. Bildirim kimliği yol bileşeninde bozuk URL kodlaması `400 INVALID_PATH` döndürür. İzin verilmeyen istek kaynağı `403 INVALID_ORIGIN` döndürür. İstek gövdesi gönderilirse `400 UNEXPECTED_BODY` uygulanır, büyük veya desteklenmeyen kodlamalı gövdeler ortak `413` ve `415` sözleşmesini izler.
+
+Her bildirim `id`, `type`, `createdAt`, `readAt` ve `target` alanlarını içerir. Zamanlar ISO 8601 UTC biçimindedir ve `readAt` değeri `null` ise bildirim okunmamıştır. Tekil ve toplu işlemler ilk okunma zamanını korur. Toplu okuma, alıcının satırını kilitlediğinde tamamlanmış okunmamış kayıtları işaretler. Kilitten sonra kaydedilen bildirimler okunmamış kalır.
+
+| Tür | Alıcı |
+|---|---|
+| `project_submitted`, `project_resubmitted`, `project_assigned` | Yeni başvurunun, yeniden gönderimin veya bekleyen projedeki yeni atamanın danışmanı |
+| `project_approved`, `project_rejected`, `project_progress_changed`, `project_completed` | Projenin öğrencisi |
+| `meeting_requested` | Projenin danışmanı |
+| `meeting_approved`, `meeting_rejected`, `meeting_completed` | Projenin öğrencisi |
+| `meeting_cancelled` | İptali yapmayan proje katılımcısı |
+| `feedback_created` | Projenin öğrencisi |
+| `unavailable` | Hedefi silinmiş veya artık erişilemeyen kişisel geçmiş öğesi |
+
+Görev 017, metni `type` üzerinden oluşturabilir ve proje başlığını düz metin olarak gösterebilir. `target` varsa `kind`, `projectId` ve `projectTitle` içerir. `kind: 'project'` için `/projects/:projectId`, `kind: 'meeting'` için `/meetings?projectId=…&view=list`, `kind: 'feedback'` için `/projects/:projectId/feedback` kullanılabilir. Görüşme hedefi `meetingId`, geri bildirim hedefi `feedbackId` içerir. Mevcut arayüzde ilgili liste açılır. `target: null` için genel bir mesaj gösterilir ve bağlantı oluşturulmaz. Geçmiş ve okunmamış sayaç bu öğeleri de içerir. Hedef sayfaların mevcut yetki kontrolleri geçerlidir.
+
+Bildirim yazımı akademik değişikliğin transaction'ına dahildir. Anahtarlı oluşturma tekrarları ve değişmeyen ilerleme yeni bildirim oluşturmaz. Farklı ilerleme güncellemeleri ayrı bildirim üretir. Danışman değişikliğiyle yeniden gönderim yalnız bir yeniden gönderim olayı üretir. Önceki danışmanın geçmişinden proje hedefi ve olay ayrıntısı kaldırılır. Bildirimde geri bildirim metni, görüşme notu veya karar gerekçesi saklanmaz.
 
 ## Geri bildirim günlüğü
 

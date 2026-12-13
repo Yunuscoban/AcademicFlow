@@ -5,11 +5,13 @@ const { readAuthConfig } = require('./config/auth');
 const { createDatabase } = require('./config/database');
 const { defineFeedback } = require('./models/feedback');
 const { defineMeeting } = require('./models/meeting');
+const { defineNotification } = require('./models/notification');
 const { defineProject } = require('./models/project');
 const { defineUser } = require('./models/user');
 const { createDashboardService } = require('./services/dashboard.service');
 const { createFeedbackService } = require('./services/feedback.service');
 const { createMeetingService } = require('./services/meeting.service');
+const { createNotificationService } = require('./services/notification.service');
 const { createProjectService } = require('./services/project.service');
 
 function start() {
@@ -28,6 +30,8 @@ function start() {
   const Project = defineProject(database, User);
   const Meeting = defineMeeting(database, Project);
   const Feedback = defineFeedback(database, Project, User);
+  const Notification = defineNotification(database, { User, Project, Meeting, Feedback });
+  const notifications = createNotificationService({ Notification, User });
   const app = createApp({
     database,
     frontendDirectory: existsSync(join(frontendDirectory, 'index.html'))
@@ -35,10 +39,11 @@ function start() {
       : undefined,
     localHttp,
     auth: { User, config: readAuthConfig(localHttp) },
-    projects: createProjectService(Project, User, Meeting, Feedback),
-    meetings: createMeetingService({ Meeting, Project, User }),
-    feedback: createFeedbackService({ Feedback, Project, User }),
+    projects: createProjectService(Project, User, Meeting, Feedback, notifications),
+    meetings: createMeetingService({ Meeting, Project, User, notifications }),
+    feedback: createFeedbackService({ Feedback, Project, User, notifications }),
     dashboard: createDashboardService(database),
+    notifications,
   });
 
   const server = app.listen(port, host, () => {

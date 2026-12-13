@@ -84,6 +84,10 @@ function runComposeTest() {
       readFileSync(resolve(__dirname, 'dashboard.mysql.cjs')))) {
       throw new Error('MySQL dashboard HTTP API tests failed.');
     }
+    if (!compose(['exec', '-T', '-e', 'NODE_ENV=test', 'app', 'node', '-'],
+      readFileSync(resolve(__dirname, 'notifications.mysql.cjs')))) {
+      throw new Error('MySQL notification HTTP API tests failed.');
+    }
   } finally {
     // Only the randomly named project and its own test volume are targeted.
     if (!compose(['down', '--volumes'])) {

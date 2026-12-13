@@ -277,7 +277,7 @@ test('feedback service and history on isolated MySQL', { timeout: 30000 }, async
       assert.equal(upgrade.status, 0, upgrade.stderr || upgrade.stdout);
       const after = await snapshot();
       assert.deepEqual(after.feedbackRows, before.feedbackRows.map((row) => ({ ...row, request_key: null })));
-      assert.deepEqual(after.metadata, [...before.metadata, { name: keysMigration }]);
+      assert.deepEqual(after.metadata.map(({ name }) => name), [...before.metadata.map(({ name }) => name), keysMigration].sort());
       assert.deepEqual(after.projects, before.projects);
     });
   } finally {

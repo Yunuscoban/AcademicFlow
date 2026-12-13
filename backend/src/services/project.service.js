@@ -11,6 +11,9 @@ const participantIncludes = [
 ];
 const editableStatuses = ['pending', 'rejected'];
 const trackingStates = { approve: 'pending', reject: 'pending', update_progress: 'active', complete: 'active' };
+const trackingEvents = {
+  approve: 'project_approved', reject: 'project_rejected', update_progress: 'project_progress_changed', complete: 'project_completed',
+};
 const submissionFields = ['title', 'description', 'type', 'studentId', 'advisorId'];
 
 function projectScope({ id, role }) {
@@ -65,7 +68,7 @@ function publicProject(project, student, advisor) {
   };
 }
 
-function createProjectService(Project, User, Meeting, Feedback) {
+function createProjectService(Project, User, Meeting, Feedback, notifications) {
   const database = Project.sequelize;
 
   async function listAdvisors() {
@@ -166,9 +169,17 @@ function createProjectService(Project, User, Meeting, Feedback) {
     return saveWithParticipants(project, transaction, lockedParticipants);
   }
 
+  async function submitApplication(project, transaction, lockedParticipants) {
+    const saved = await saveAssignment(project, transaction, lockedParticipants);
+    await notifications?.publish('project_submitted', {
+      projectId: saved.id, actorId: saved.studentId, recipientId: saved.advisorId,
+    }, transaction);
+    return saved;
+  }
+
   async function create({ studentId, advisorId, title, description, type, submissionKey }) {
     const project = Project.build({ studentId, advisorId, title, description, type });
-    if (!submissionKey) return database.transaction((transaction) => saveAssignment(project, transaction));
+    if (!submissionKey) return database.transaction((transaction) => submitApplication(project, transaction));
 
     const requestHash = createHash('sha256').update(JSON.stringify([advisorId, title, description, type])).digest('hex');
     return database.transaction(async (transaction) => {
@@ -196,7 +207,7 @@ function createProjectService(Project, User, Meeting, Feedback) {
         return withParticipants(saved);
       }
 
-      const saved = await saveAssignment(project, transaction, participants);
+      const saved = await submitApplication(project, transaction, participants);
       await database.query(`
         UPDATE project_submissions SET project_id = $projectId WHERE student_id = $studentId AND operation_key = $submissionKey
       `, { bind: { ...bind, projectId: saved.id }, transaction });
@@ -213,27 +224,39 @@ function createProjectService(Project, User, Meeting, Feedback) {
       for (const field of ['studentId', 'advisorId']) {
         if (Object.hasOwn(changes, field)) project.set(field, changes[field]);
       }
+      const notifyAssignment = project.changed('advisorId') && project.status === 'pending';
       advanceChangedRevision(project);
-      return saveWithParticipants(project, activeTransaction);
+      const saved = await saveWithParticipants(project, activeTransaction);
+      if (notifyAssignment) {
+        await notifications?.publish('project_assigned', { projectId, recipientId: saved.advisorId }, activeTransaction);
+      }
+      return saved;
     }
 
     return transaction ? update(transaction) : database.transaction(update);
   }
 
   function edit(actor, id, { action, ...fields }) {
-    return change(actor, id, (project, transaction) => {
+    return change(actor, id, async (project, transaction) => {
       if (action === 'resubmit') {
         requireStatus(project, ['rejected']);
         project.set({ advisorId: fields.advisorId, status: 'pending', progress: 0, decisionNote: null });
         advanceRevision(project);
-        return saveAssignment(project, transaction);
+        const saved = await saveAssignment(project, transaction);
+        await notifications?.publish('project_resubmitted', { projectId: id, actorId: actor.id, recipientId: saved.advisorId }, transaction);
+        return saved;
       }
 
       const assignsAdvisor = Object.hasOwn(fields, 'advisorId');
       requireStatus(project, assignsAdvisor ? ['pending'] : editableStatuses);
       project.set(fields);
+      const advisorChanged = project.changed('advisorId');
       advanceChangedRevision(project);
-      return assignsAdvisor ? saveAssignment(project, transaction) : save(project, transaction);
+      const saved = await (assignsAdvisor ? saveAssignment(project, transaction) : save(project, transaction));
+      if (advisorChanged) {
+        await notifications?.publish('project_assigned', { projectId: id, actorId: actor.id, recipientId: saved.advisorId }, transaction);
+      }
+      return saved;
     });
   }
 
@@ -251,6 +274,10 @@ function createProjectService(Project, User, Meeting, Feedback) {
         throw new HttpError(409, 'PROJECT_REVISION_CONFLICT', 'Başvuru değişti. Güncel projeyi inceleyip tekrar deneyin.');
       }
       requireStatus(project, [trackingStates[action]]);
+      const shouldNotify = action !== 'update_progress' || project.progress !== progress;
+      if (notifications && action === 'complete') {
+        await lockProjectParticipants(User, project, transaction, transaction.LOCK.SHARE);
+      }
       switch (action) {
         case 'approve': project.set({ status: 'active', decisionNote }); break;
         case 'reject': project.set({ status: 'rejected', decisionNote }); break;
@@ -260,7 +287,11 @@ function createProjectService(Project, User, Meeting, Feedback) {
           project.set({ status: 'completed', progress: 100 });
           break;
       }
-      return save(project, transaction);
+      const saved = await save(project, transaction);
+      if (shouldNotify) {
+        await notifications?.publish(trackingEvents[action], { projectId: id, actorId: actor.id, recipientId: saved.studentId }, transaction);
+      }
+      return saved;
     });
   }
 

@@ -13,6 +13,7 @@ const meetingsMigration = '20261208000200-create-meetings.js';
 const meetingKeysMigration = '20261210000100-add-meeting-request-key.js';
 const feedbackMigration = '20261210000200-create-feedback.js';
 const feedbackKeysMigration = '20261211000100-add-feedback-request-key.js';
+const notificationsMigration = '20261213000100-create-notifications.js';
 const studentEmail = 'project-student@example.test';
 const advisorEmail = 'project-advisor@example.test';
 
@@ -42,8 +43,8 @@ async function verifyMigrationCycle(t, database, User, Project, Meeting, Feedbac
   const service = createProjectService(Project, User, Meeting, Feedback);
 
   assert.deepEqual(await queryInterface.showAllTables(), []);
-  await t.test('installs the complete schema with meetings and feedback in a clean database', async () => {
-    migrate('db:migrate', '--to', feedbackKeysMigration);
+  await t.test('installs the complete schema and rolls back the empty notifications migration in a clean database', async () => {
+    migrate('db:migrate', '--to', notificationsMigration);
     await assertMigrations(database, true, true, true);
     assert.equal(await Meeting.count(), 0);
     assert.equal(await Feedback.count(), 0);
@@ -51,10 +52,12 @@ async function verifyMigrationCycle(t, database, User, Project, Meeting, Feedbac
     assert.equal(await User.count(), 0);
     assert((await queryInterface.describeTable('meetings')).request_key);
     assert((await queryInterface.describeTable('feedback')).request_key);
-    for (const name of [feedbackKeysMigration, feedbackMigration, meetingKeysMigration, meetingsMigration, submissionsMigration, revisionMigration, integrityMigration, projectsMigration]) {
+    assert((await queryInterface.describeTable('notifications')).read_at);
+    for (const name of [notificationsMigration, feedbackKeysMigration, feedbackMigration, meetingKeysMigration, meetingsMigration, submissionsMigration, revisionMigration, integrityMigration, projectsMigration]) {
       migrate('db:migrate:undo', '--name', name);
     }
   });
+
   await t.test('cycles revision up, down and up in a clean empty schema', async () => {
     migrate('db:migrate', '--to', revisionMigration);
     await assertMigrations(database, true, true, true);
@@ -225,6 +228,26 @@ async function verifyMigrationCycle(t, database, User, Project, Meeting, Feedbac
     assert.equal(await Feedback.count(), 0);
     assert.deepEqual(await snapshots(), before);
     await meeting.destroy();
+  });
+
+  await t.test('upgrades existing records and rejects incompatible notification schema recovery', async () => {
+    migrate('db:migrate', '--to', feedbackKeysMigration);
+    const meeting = await Meeting.create({ projectId: legacyId, startsAt: new Date('2035-03-03T09:00:00Z'), endsAt: new Date('2035-03-03T10:00:00Z') });
+    const entry = await Feedback.create({ projectId: legacyId, advisorId: advisor.id, body: 'Prior feedback.' });
+    const snapshots = () => Promise.all(['users', 'projects', 'meetings', 'feedback'].map((table) =>
+      database.query(`SELECT * FROM ${table} ORDER BY id`).then(([rows]) => rows)));
+    const before = await snapshots();
+    migrate('db:migrate', '--to', notificationsMigration);
+    assert.deepEqual(await snapshots(), before);
+    assert.deepEqual((await database.query('SELECT * FROM notifications'))[0], []);
+    const migration = require('./migrations/20261213000100-create-notifications');
+    await database.query('ALTER TABLE notifications ALTER INDEX notifications_history_idx INVISIBLE');
+    await assert.rejects(migration.up(queryInterface), /Incompatible notifications table/);
+    await database.query('ALTER TABLE notifications ALTER INDEX notifications_history_idx VISIBLE');
+    migrate('db:migrate:undo', '--name', notificationsMigration);
+    await meeting.destroy();
+    await entry.destroy();
+    migrate('db:migrate:undo', '--name', feedbackKeysMigration);
   });
 
   await t.test('creates a project with safe student and advisor projections', async () => {
@@ -480,7 +503,7 @@ test('isolated MySQL project schema', async (t) => {
       case 'verify-upgrade':
         await assertMigrations(database, true, true, true);
         const [applied] = await database.query('SELECT name FROM SequelizeMeta');
-        for (const migration of [submissionsMigration, meetingsMigration, meetingKeysMigration, feedbackMigration, feedbackKeysMigration]) {
+        for (const migration of [submissionsMigration, meetingsMigration, meetingKeysMigration, feedbackMigration, feedbackKeysMigration, notificationsMigration]) {
           assert(applied.some(({ name }) => name === migration));
         }
         assert((await database.getQueryInterface().showAllTables()).includes('project_submissions'));

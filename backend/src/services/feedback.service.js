@@ -13,7 +13,7 @@ function projectNotFound() {
   return new HttpError(404, 'PROJECT_NOT_FOUND', 'Proje bulunamadı.');
 }
 
-function createFeedbackService({ Feedback, Project, User }) {
+function createFeedbackService({ Feedback, Project, User, notifications }) {
   const database = Feedback.sequelize;
 
   async function create(actor, projectId, input, { requestKey } = {}) {
@@ -44,6 +44,9 @@ function createFeedbackService({ Feedback, Project, User }) {
       // Explicit participant locks follow the shared order before the insert performs its FK checks.
       await lockProjectParticipants(User, project, transaction, transaction.LOCK.SHARE);
       const entry = await Feedback.create({ projectId: project.id, advisorId: actor.id, body, requestKey }, { transaction });
+      await notifications?.publish('feedback_created', {
+        projectId: project.id, feedbackId: entry.id, actorId: actor.id, recipientId: project.studentId,
+      }, transaction);
       return Object.fromEntries(feedbackFields.map((field) => [field, entry[field]]));
     });
   }
