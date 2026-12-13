@@ -51,3 +51,13 @@ test('rejects untrusted origin, unexpected body or query, and invalid identifier
   expect(notifications.markRead).not.toHaveBeenCalled();
   expect(notifications.markAllRead).not.toHaveBeenCalled();
 });
+
+test('binds optional viewer expectations to the cookie before reading or changing any notifications', async () => {
+  const { get, patch, notifications } = fixture();
+  await get(base).set('X-AcademicFlow-Viewer', 'student:7').expect(409);
+  await get(`${base}/unread-count`).set('X-AcademicFlow-Viewer', 'advisor:8').expect(409);
+  await patch(`${base}/read-all`).set('X-AcademicFlow-Viewer', 'student:7').expect(409);
+  await patch(`${base}/1/read`).set('X-AcademicFlow-Viewer', 'student:7').expect(409);
+  for (const operation of Object.values(notifications)) expect(operation).not.toHaveBeenCalled();
+  await get(base).set('X-AcademicFlow-Viewer', 'student:8').expect(200);
+});

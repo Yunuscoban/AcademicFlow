@@ -3,6 +3,7 @@
 @import "./meetings.css";
 @import "./feedback.css";
 @import "./dashboard.css";
+@import "./notifications.css";
 
 @theme {
   --font-sans: "Segoe UI", system-ui, sans-serif;

@@ -122,6 +122,8 @@ Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı
 
 Genel bakış senaryosu iki rolün gerçek verilerini, boş hesabı, geri bildirim bağlantısını, kısmi ve tam API hatasını ve gecikmiş yanıtı sınar. Panel için 320 piksel genişlik de kontrol edilir.
 
+Bildirim senaryosu öğrenci ile danışman arasındaki gerçek bildirim akışını, görünür ve gizli sekme davranışını, klavye odağını, kayıp okuma yanıtını ve hesap değişimini sınar. Aynı hesabın doğrulandığı gecikmeli toplu okuma sırasında tek oturum sorgusu yapıldığını, panel odağının korunduğunu ve yeni bildirimin okunmamış kaldığını da kontrol eder. Çan paneli ve geçmiş ekranı 320, 360, 768 ve 1440 pikselde kontrol edilir.
+
 ## Sürekli entegrasyon
 
 [CI iş akışı](.github/workflows/ci.yml), `main` dalına yapılan push işlemlerinde ve bu dalı hedefleyen pull request'lerde tetiklenir. Ubuntu 24.04 üzerinde Node.js 26.x ve beraberindeki npm ile iki iş çalıştırır.
@@ -140,6 +142,7 @@ CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git 
 | `/register` | Öğrenci kaydı. Kayıt tamamlandığında giriş ekranı açılır. |
 | `/dashboard` | Oturumdaki role göre ilgili panele yönlendirir. |
 | `/dashboard/student`, `/dashboard/advisor` | Role göre işlem kuyruğu, proje toplamları ve ilerleme, görüşme ajandası ve son geri bildirimler. |
+| `/notifications` | Oturumdaki kullanıcının filtreli, sayfalı bildirim geçmişi. |
 | `/projects` | Rol kapsamındaki projeler. Başlık, tür, durum ve sayfa seçimi URL'de saklanır. |
 | `/projects/:projectId` | Açıklama, katılımcılar, ilerleme, karar notu ve duruma göre yapılabilen işlemler. |
 | `/projects/new`, `/projects/:projectId/edit` | Öğrenci başvuru ve düzenleme formları. Danışman seçimi gerçek dizine bağlıdır. |
@@ -224,16 +227,16 @@ Bir bölüm okunamazsa o bölüm `null`, boş listeler ise `[]` döner. Tüm bö
 
 ## Bildirim API'si
 
-Tüm uçlar oturum çerezi gerektirir ve `Cache-Control: no-store` döndürür. Alıcı oturumdan alınır. PATCH istekleri izinli `Origin` ile gövdesiz gönderilir.
+Tüm uçlar oturum çerezi gerektirir ve `Cache-Control: no-store` döndürür. Alıcı oturumdan alınır. PATCH istekleri izinli `Origin` ile gövdesiz gönderilir. Arayüz ayrıca `X-AcademicFlow-Viewer: rol:kimlik` başlığını gönderir. Başlık çerezden doğrulanan hesapla eşleşmezse istek `409 NOTIFICATION_SESSION_CHANGED` ile durur. Başlık sağlanmadığında mevcut istemcilerin oturum çerezi sözleşmesi geçerlidir.
 
 | İşlem | Başarı yanıtı |
 |---|---|
-| `GET /api/notifications?status=all&page=1&pageSize=10` | `200 { data, meta: { page, pageSize, total } }` |
+| `GET /api/notifications?status=all&page=1&pageSize=10` | `200 { data, meta: { page, pageSize, total, unreadTotal } }`. `includePreview=1` ile ayrıca `preview` döner. |
 | `GET /api/notifications/unread-count` | `200 { data: { count } }` |
 | `PATCH /api/notifications/:notificationId/read` | `204`, gövde boş. Bulunmayan veya başka kullanıcıya ait bildirim `404 NOTIFICATION_NOT_FOUND` döndürür. |
 | `PATCH /api/notifications/read-all` | `200 { data: { updated } }`. Sayaç yalnız bu işlemde ilk defa okunan kayıtları içerir. |
 
-Liste `all`, `read` veya `unread` filtresini kabul eder. Varsayılan değerler `all`, sayfa 1 ve 10 kayıttır. Sayfa boyutu üst sınırı 50'dir. Liste `createdAt DESC, id DESC` sıralamasını kullanır. Filtreli toplam ve satırlar aynı `REPEATABLE READ` anlık görüntüsünden okunur. Yeni kayıtlar ayrı sayfa istekleri arasında sayfa sınırlarını değiştirebilir. Geçersiz sayısal bildirim kimlikleri ve geçersiz sorgular `400 VALIDATION_ERROR` döndürür. Bildirim kimliği yol bileşeninde bozuk URL kodlaması `400 INVALID_PATH` döndürür. İzin verilmeyen istek kaynağı `403 INVALID_ORIGIN` döndürür. İstek gövdesi gönderilirse `400 UNEXPECTED_BODY` uygulanır, büyük veya desteklenmeyen kodlamalı gövdeler ortak `413` ve `415` sözleşmesini izler.
+Liste `all`, `read` veya `unread` filtresini kabul eder. Varsayılan değerler `all`, sayfa 1 ve 10 kayıttır. Sayfa boyutu üst sınırı 50'dir. Liste `createdAt DESC, id DESC` sıralamasını kullanır. `total` geçerli filtreye göre toplamı, `unreadTotal` tüm okunmamış bildirimlerin sayısını verir. İsteğe bağlı `includePreview=1`, filtreden bağımsız son dört kaydı `preview` alanında döndürür. Toplamlar, liste ve önizleme aynı `REPEATABLE READ` anlık görüntüsünden okunur. Yeni kayıtlar ayrı sayfa istekleri arasında sayfa sınırlarını değiştirebilir. Geçersiz sayısal bildirim kimlikleri ve geçersiz sorgular `400 VALIDATION_ERROR` döndürür. Bildirim kimliği yol bileşeninde bozuk URL kodlaması `400 INVALID_PATH` döndürür. İzin verilmeyen istek kaynağı `403 INVALID_ORIGIN` döndürür. İstek gövdesi gönderilirse `400 UNEXPECTED_BODY` uygulanır, büyük veya desteklenmeyen kodlamalı gövdeler ortak `413` ve `415` sözleşmesini izler.
 
 Her bildirim `id`, `type`, `createdAt`, `readAt` ve `target` alanlarını içerir. Zamanlar ISO 8601 UTC biçimindedir ve `readAt` değeri `null` ise bildirim okunmamıştır. Tekil ve toplu işlemler ilk okunma zamanını korur. Toplu okuma, alıcının satırını kilitlediğinde tamamlanmış okunmamış kayıtları işaretler. Kilitten sonra kaydedilen bildirimler okunmamış kalır.
 
@@ -247,9 +250,11 @@ Her bildirim `id`, `type`, `createdAt`, `readAt` ve `target` alanlarını içeri
 | `feedback_created` | Projenin öğrencisi |
 | `unavailable` | Hedefi silinmiş veya artık erişilemeyen kişisel geçmiş öğesi |
 
-Görev 017, metni `type` üzerinden oluşturabilir ve proje başlığını düz metin olarak gösterebilir. `target` varsa `kind`, `projectId` ve `projectTitle` içerir. `kind: 'project'` için `/projects/:projectId`, `kind: 'meeting'` için `/meetings?projectId=…&view=list`, `kind: 'feedback'` için `/projects/:projectId/feedback` kullanılabilir. Görüşme hedefi `meetingId`, geri bildirim hedefi `feedbackId` içerir. Mevcut arayüzde ilgili liste açılır. `target: null` için genel bir mesaj gösterilir ve bağlantı oluşturulmaz. Geçmiş ve okunmamış sayaç bu öğeleri de içerir. Hedef sayfaların mevcut yetki kontrolleri geçerlidir.
+Arayüz olay metnini `type` üzerinden oluşturur ve proje başlığını düz metin olarak gösterir. `target` varsa `kind`, `projectId` ve `projectTitle` içerir. `kind: 'project'` için `/projects/:projectId`, `kind: 'meeting'` için `/meetings?projectId=…&view=list`, `kind: 'feedback'` için `/projects/:projectId/feedback` açılır. Görüşme hedefi `meetingId`, geri bildirim hedefi `feedbackId` içerir. `target: null` için bağlantısız genel bir mesaj gösterilir. Geçmiş ve okunmamış sayaç bu öğeleri de içerir. Hedef sayfaların mevcut yetki kontrolleri geçerlidir.
 
 Bildirim yazımı akademik değişikliğin transaction'ına dahildir. Anahtarlı oluşturma tekrarları ve değişmeyen ilerleme yeni bildirim oluşturmaz. Farklı ilerleme güncellemeleri ayrı bildirim üretir. Danışman değişikliğiyle yeniden gönderim yalnız bir yeniden gönderim olayı üretir. Önceki danışmanın geçmişinden proje hedefi ve olay ayrıntısı kaldırılır. Bildirimde geri bildirim metni, görüşme notu veya karar gerekçesi saklanmaz.
+
+Başlıktaki çan son dört bildirimi açar. Geçmiş sayfası Tümü, Okunmamış ve Okunan filtreleriyle sunucuda sayfalanır. Geçmiş veya önizleme açıkken sayaç aynı liste yanıtından beslenir. Yalnız çan görünüyorsa sayaç ucu kullanılır. Görünür sekmede 30 saniyede bir ve odak veya görünürlük sonrası oturum doğrulandığında veriler güncellenir. Aynı hesabın yeniden doğrulanması devam eden okuma işlemini ve satırları korur. Okuma yanıtı kaybolursa sayaç ve açık listeler yeniden alınır. PATCH isteği otomatik tekrarlanmaz. Hesap değişince önceki hesabın istekleri iptal edilir ve verileri temizlenir.
 
 ## Geri bildirim günlüğü
 

@@ -25,13 +25,22 @@ function createNotificationRouter(service, { User, config }, localHttp) {
     response.set('Cache-Control', 'no-store');
     next();
   }, authenticate, requireRole('student', 'advisor'));
+  router.use((request, _response, next) => {
+    const viewer = request.get('X-AcademicFlow-Viewer');
+    if (viewer !== undefined && viewer !== `${request.user.role}:${request.user.id}`) {
+      throw new HttpError(409, 'NOTIFICATION_SESSION_CHANGED', 'Bildirim oturumu değişti.');
+    }
+    next();
+  });
   const write = [requireTrustedOrigin(config.origins), noQuery, parseBody, noBody];
 
   router.get('/', async (request, response) => {
-    const query = readQuery(request.originalUrl, ['status', 'page', 'pageSize'], invalid);
+    const query = readQuery(request.originalUrl, ['status', 'page', 'pageSize', 'includePreview'], invalid);
     const status = query.status ?? 'all';
-    if (!['all', 'read', 'unread'].includes(status)) throw invalid();
-    return response.json(await service.list(request.user, { status, ...readPagination(query, invalid) }));
+    if (!['all', 'read', 'unread'].includes(status) || (query.includePreview !== undefined && query.includePreview !== '1')) throw invalid();
+    return response.json(await service.list(request.user, {
+      status, ...readPagination(query, invalid), ...(query.includePreview && { includePreview: true }),
+    }));
   });
   router.get('/unread-count', noQuery, async (request, response) => {
     return response.json({ data: { count: await service.unreadCount(request.user.id) } });

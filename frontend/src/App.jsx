@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
 import HealthPanel from './components/HealthPanel.jsx';
+import { NotificationBell } from './components/Notifications.jsx';
 import { WorkspaceLayout } from './components/Workspace.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { HealthProvider } from './context/HealthContext.jsx';
@@ -9,6 +10,7 @@ import { DashboardPage } from './pages/DashboardPage.jsx';
 import { DirectoryPage } from './pages/DirectoryPage.jsx';
 import { MeetingRequestPage } from './pages/MeetingRequestPage.jsx';
 import { MeetingsPage } from './pages/MeetingsPage.jsx';
+import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.jsx';
 import { ProjectFeedbackPage } from './pages/ProjectFeedbackPage.jsx';
 import { ProjectFormPage } from './pages/ProjectFormPage.jsx';
@@ -52,9 +54,11 @@ function NotFound() {
 
 export default function App() {
   const { pathname } = useLocation();
+  const { session } = useAuth();
+  const user = session.status === 'authenticated' ? session.user : null;
   const main = useRef(null);
   const previousPath = useRef(pathname);
-  const workspace = /^\/(dashboard|projects|advisors|students|meetings)(?:\/|$)/.test(pathname);
+  const workspace = /^\/(dashboard|projects|advisors|students|meetings|notifications)(?:\/|$)/.test(pathname);
 
   useEffect(() => {
     if (pathname !== previousPath.current) {
@@ -73,11 +77,12 @@ export default function App() {
             <span aria-hidden="true" className="brand-mark" />
             AcademicFlow
           </Link>
-          {pathname !== '/' && (
-            <nav aria-label="Ana gezinme">
+          {(pathname !== '/' || user) && <div className="site-header-actions">
+            {pathname !== '/' && <nav aria-label="Ana gezinme">
               <Link to="/" className="header-home">Ana sayfa <span aria-hidden="true">↗</span></Link>
-            </nav>
-          )}
+            </nav>}
+            {user && <NotificationBell key={`${user.role}:${user.id}`} />}
+          </div>}
         </div>
       </header>
 
@@ -93,6 +98,7 @@ export default function App() {
             <Route element={<WorkspaceLayout />}>
               <Route path="/projects" element={<ProjectListPage />} />
               <Route path="/meetings" element={<MeetingsPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
               <Route path="/projects/:projectId/feedback" element={<ProjectFeedbackPage />} />
               <Route element={<RequireRole role="student" />}>

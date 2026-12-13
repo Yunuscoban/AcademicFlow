@@ -67,7 +67,7 @@ test('notification delivery, privacy and read semantics over HTTP and isolated M
 
     let active;
     await t.test('delivers unique project events and protects reassigned or deleted targets', async () => {
-      assert.deepEqual(await history(outsider, ''), { data: [], meta: { page: 1, pageSize: 10, total: 0 } });
+      assert.deepEqual(await history(outsider, ''), { data: [], meta: { page: 1, pageSize: 10, total: 0, unreadTotal: 0 } });
       const submissionKey = key();
       const [first, retry] = await Promise.all([create(submissionKey), create(submissionKey)]);
       assert.equal(first.id, retry.id);
@@ -176,11 +176,19 @@ test('notification delivery, privacy and read semantics over HTTP and isolated M
           return rows;
         },
       } };
-      const snapshot = await createNotificationService({ Notification: readerModel, User }).list(student, { status: 'unread', page: 1, pageSize: 2 });
+      const snapshot = await createNotificationService({ Notification: readerModel, User }).list(student, {
+        status: 'unread', page: 1, pageSize: 2, includePreview: true,
+      });
       assert.deepEqual(snapshot.data.map(({ id }) => id), ids.slice(0, 2));
       assert.equal(snapshot.meta.total, total);
+      assert.equal(snapshot.meta.unreadTotal, total);
+      assert.deepEqual(snapshot.preview.map(({ id, readAt }) => [id, readAt]), ids.map((id) => [id, null]));
 
       const firstRead = (await history(student, '?status=read')).data[0];
+      const withPreview = await history(student, '?status=read&includePreview=1');
+      assert.equal(withPreview.meta.total, 1);
+      assert.equal(withPreview.meta.unreadTotal, total - 1);
+      assert.deepEqual(withPreview.preview.map(({ id }) => id), ids);
       assert.equal(firstRead.id, ids[0]);
       assert(firstRead.readAt);
       await markOne(student, ids[0]);

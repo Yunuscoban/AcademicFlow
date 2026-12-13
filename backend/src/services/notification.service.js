@@ -27,23 +27,28 @@ function createNotificationService({ Notification, User }, { now = () => new Dat
     await Notification.create({ type, recipientId, projectId, meetingId, feedbackId }, { transaction });
   }
 
-  async function list({ id, role }, { status, page, pageSize }) {
+  async function list({ id, role }, { status, page, pageSize, includePreview }) {
     const filter = status === 'read' ? 'AND n.read_at IS NOT NULL' : status === 'unread' ? 'AND n.read_at IS NULL' : '';
     const scope = role === 'student' ? 'p.student_id' : 'p.advisor_id';
-    const where = `WHERE n.recipient_id = $id ${filter}`;
+    const where = 'WHERE n.recipient_id = $id';
     return database.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ, readOnly: true }, async (transaction) => {
-      const [{ total }] = await database.query(`SELECT COUNT(*) AS total FROM notifications n ${where}`, {
+      const [{ allTotal, unreadTotal }] = await database.query(`SELECT COUNT(*) AS allTotal,
+        COUNT(CASE WHEN n.read_at IS NULL THEN 1 END) AS unreadTotal FROM notifications n ${where}`, {
         bind: { id }, type: QueryTypes.SELECT, transaction,
       });
-      const rows = await database.query(`SELECT n.id, n.type, n.created_at AS createdAt, n.read_at AS readAt,
+      const read = (condition, limit, offset) => database.query(`SELECT n.id, n.type, n.created_at AS createdAt, n.read_at AS readAt,
           p.id AS projectId, p.title AS projectTitle, m.id AS meetingId, f.id AS feedbackId
           FROM notifications n LEFT JOIN projects p ON p.id = n.project_id AND ${scope} = $id
           LEFT JOIN meetings m ON m.id = n.meeting_id AND m.project_id = p.id
           LEFT JOIN feedback f ON f.id = n.feedback_id AND f.project_id = p.id
-          ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT $pageSize OFFSET $offset`, {
-          bind: { id, pageSize, offset: (page - 1) * pageSize }, type: QueryTypes.SELECT, transaction,
+          ${where} ${condition} ORDER BY n.created_at DESC, n.id DESC LIMIT $limit OFFSET $offset`, {
+          bind: { id, limit, offset }, type: QueryTypes.SELECT, transaction,
       });
-      return { data: rows.map(publicNotification), meta: { page, pageSize, total } };
+      const data = (await read(filter, pageSize, (page - 1) * pageSize)).map(publicNotification);
+      const total = status === 'unread' ? unreadTotal : status === 'read' ? allTotal - unreadTotal : allTotal;
+      const result = { data, meta: { page, pageSize, total, unreadTotal } };
+      if (includePreview) result.preview = (await read('', 4, 0)).map(publicNotification);
+      return result;
     });
   }
 

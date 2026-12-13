@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test test/auth.test.js test/projects.test.js test/meetings.test.js",
+    "test": "node --test test/auth.test.js test/projects.test.js test/meetings.test.js test/notifications.test.js",
     "test:browser": "node test/auth.browser.js"
   },
   "dependencies": {

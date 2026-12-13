@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { runDashboardScenarios } from './dashboard.browser.js';
 import { runFeedbackScenarios } from './feedback.browser.js';
 import { runMeetingScenarios } from './meetings.browser.js';
+import { runNotificationScenarios } from './notifications.browser.js';
 import { runProjectScenarios } from './projects.browser.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,6 +21,7 @@ const student = { name: 'Deneme Öğrencisi', email: 'student@example.test', pas
 const advisor = { name: 'Deneme Danışmanı', email: 'advisor@example.test', password: secret() };
 const secondAdvisor = { name: 'İkinci Danışman', email: 'second-advisor@example.test', password: secret() };
 const dashboardAdvisor = { name: 'Deniz Arslan', email: 'dashboard-advisor@example.test', password: secret() };
+const notificationAdvisor = { name: 'Selin Aksoy', email: 'notification-advisor@example.test', password: secret() };
 
 async function availablePort() {
   const server = createServer().listen(0, '127.0.0.1');
@@ -109,7 +111,7 @@ export async function checkInputContrast(page) {
 }
 
 async function checkLayout(page, name, screenshots) {
-  for (const width of name.startsWith('dashboard-') ? [1440, 768, 360, 320] : [1440, 768, 360]) {
+  for (const width of /^(dashboard|notification)-/.test(name) ? [1440, 768, 360, 320] : [1440, 768, 360]) {
     await page.setViewportSize({ width, height: 920 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert(!overflow, `${name} overflows at ${width}px.`);
@@ -122,7 +124,7 @@ async function checkLayout(page, name, screenshots) {
       )));
       await page.screenshot({
         path: join(screenshots, `${name}-${width}.png`), animations: 'allow',
-        fullPage: name.startsWith('dashboard-') || ['project-new', 'project-detail-advisor', 'project-revision-conflict', 'meeting-agenda', 'meeting-request'].includes(name),
+        fullPage: name.startsWith('dashboard-') || ['project-new', 'project-detail-advisor', 'project-revision-conflict', 'meeting-agenda', 'meeting-request', 'notification-history'].includes(name),
       });
     }
   }
@@ -456,6 +458,7 @@ async function main() {
     createAdvisorFixture(env, advisor);
     createAdvisorFixture(env, secondAdvisor);
     createAdvisorFixture(env, dashboardAdvisor);
+    createAdvisorFixture(env, notificationAdvisor);
     context = await chromium.launchPersistentContext(profile, {
       channel: 'chrome', headless: true, viewport: { width: 1440, height: 920 }, timezoneId: 'America/New_York',
     });
@@ -475,6 +478,7 @@ async function main() {
       await runMeetingScenarios(context, base, student, advisor, screenshots, checkLayout, (...args) => seedPastMeeting(env, ...args));
       await runFeedbackScenarios(context, base, student, advisor, screenshots, checkLayout);
       await runDashboardScenarios(context, base, dashboardAdvisor, screenshots, checkLayout);
+      await runNotificationScenarios(context, base, notificationAdvisor, screenshots, checkLayout);
     } catch (error) {
       console.error(`Recent auth responses: ${responses.slice(-12).join(', ')}`);
       throw error;
