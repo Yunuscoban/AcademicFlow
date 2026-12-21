@@ -77,9 +77,7 @@ export function ProjectListPage() {
 
   return (
     <>
-      <WorkspaceHeading title={user.role === 'student' ? 'Projelerim' : 'Atanan projeler'} action={user.role === 'student' && <NewProjectLink />}>
-        {user.role === 'student' ? 'Başvurularınızı ve proje ilerlemenizi takip edin.' : 'Başvuruları ve öğrencilerinizin ilerlemesini inceleyin.'}
-      </WorkspaceHeading>
+      <WorkspaceHeading title={user.role === 'student' ? 'Projelerim' : 'Atanan projeler'} action={user.role === 'student' && <NewProjectLink />} />
       {state?.notice && <p className="feedback feedback-success" role="status">{state.notice}</p>}
       <Filters value={value} onChange={(next) => setParams(projectQuery(next).slice(1))} />
       <section className="workspace-section" aria-labelledby="project-results-title">

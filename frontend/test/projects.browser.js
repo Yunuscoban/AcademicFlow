@@ -59,13 +59,28 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     await link('Projeler').click();
     await visible('Henüz proje yok');
     await checkLayout(page, 'project-empty', screenshots);
+    const loading = Promise.withResolvers();
+    await page.route('**/api/projects', async (route) => {
+      await loading.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await page.reload();
+      await page.getByText('Yükleniyor…', { exact: true }).waitFor();
+      await checkLayout(page, 'project-loading', screenshots);
+    } finally {
+      loading.resolve();
+    }
+    await visible('Henüz proje yok');
     await page.route('**/api/projects', (route) => route.abort('internetdisconnected'), { times: 1 });
     await page.reload();
     await visible('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.');
+    await checkLayout(page, 'project-error', screenshots);
     await button('Tekrar dene').click();
     await visible('Henüz proje yok');
     await link('Danışmanlar').click();
     await page.getByRole('list', { name: 'Danışman listesi' }).getByText(advisor.name).waitFor();
+    await checkLayout(page, 'advisor-directory', screenshots);
 
     await link('Projeler').click();
     await link('Yeni proje').click();
@@ -170,12 +185,15 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     assert.equal((await retry).headers()['idempotency-key'], firstKey);
     await heading(title).waitFor();
     await visible('Başvuru oluşturuldu.');
+    await checkLayout(page, 'project-detail-student', screenshots);
     const path = new URL(page.url()).pathname;
     assert.equal(path, `/projects/${created.id}`);
     await json(await advisorApi.post('/api/auth/login', { data: { email: advisor.email, password: advisor.password } }));
     assert.equal(await projectTotal(), 1);
     console.log('Browser: full storage quota and denied storage blocked all unsafe sends, including the retry of a committed project.');
     await link('Projeyi düzenle').click();
+    await page.getByLabel('Açıklama').waitFor();
+    await checkLayout(page, 'project-edit', screenshots);
     const editedDescription = `${description}\n\nÖrnek kayıtlar yıllara göre gruplandırılacak.`;
     await page.getByLabel('Açıklama').fill(editedDescription);
     await json(await studentApi.patch(`/api${path}`, { data: { type: 'graduation_project' } }));
@@ -186,6 +204,7 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     assert.equal((await json(await studentApi.get(`/api${path}`))).type, 'graduation_project');
     await link('Genel bakış').click();
     await visible('Yeniden gönderilecek başvuru yok.');
+    await checkLayout(page, 'dashboard-single-project', screenshots);
 
     const { advisorId } = await json(await studentApi.get(`/api${path}`));
     const samples = ['Kent arşivlerinde sayısal belgeleme', 'Kampüste erişilebilir yön bulma', 'İklim ve tarımsal gözlem',
@@ -312,6 +331,14 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     await page.goto(base + path);
     await heading(title).waitFor();
     await checkLayout(page, 'project-detail-advisor', screenshots);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const summary = await page.locator('.project-document .project-text').first().boundingBox();
+    const decision = await button('Başvuruyu onayla').boundingBox();
+    const dock = await page.locator('.workspace-nav').boundingBox();
+    assert(decision.y + decision.height <= dock.y, 'The bottom navigation must not cover the approval button.');
+    assert(decision.y + decision.height <= summary.y, 'Project decisions must precede the summary on mobile.');
+    assert(decision.height >= 44);
+    await page.setViewportSize({ width: 1440, height: 920 });
     const reviewed = await json(await advisorApi.get(`/api${path}`));
     const updatedDescription = 'Güncel kapsam: Kıyı izleme verileri mevsimlere göre karşılaştırılacak.';
     await json(await studentApi.patch(`/api${path}`, { data: { description: updatedDescription } }));
@@ -343,6 +370,7 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     await page.goto(base + path);
     await submitAction('Başvuruyu onayla', 'Başvuru onaylandı.');
     await button('İlerlemeyi güncelle').click();
+    await checkLayout(page, 'project-progress', screenshots);
     await page.getByLabel('İlerleme yüzdesi').fill('62');
     await dialog().getByRole('button', { name: 'İlerlemeyi güncelle', exact: true }).click();
     await visible('%62');

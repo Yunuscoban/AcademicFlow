@@ -121,15 +121,15 @@ test('rejects CR and LF for new passwords on both tiers and preserves legacy log
   }
 });
 
-test('explains the unchanged byte limit and accepts well-formed Unicode at that limit', () => {
+test('recommends password variety and gives a readable error at the unchanged Unicode byte limit', () => {
   assert.match(registrationPasswordHint, /En az 12 karakter/);
-  assert.match(registrationPasswordHint, /72 bayt/);
-  assert.match(registrationPasswordHint, /“a” bir, “ş” iki bayt/);
+  assert.match(registrationPasswordHint, /önerilir/);
   const password = '🌿'.repeat(18);
   const values = { fullName: 'Örnek', email: user.email, password, passwordConfirmation: password };
 
   assert.deepEqual(validateAuthForm(values, true).errors, {});
-  assert.ok(validateAuthForm({ ...values, password: password + 'a' }, true).errors.password);
+  assert.equal(validateAuthForm({ ...values, password: password + 'a' }, true).errors.password,
+    'Bu parola çok uzun. Daha kısa bir parola deneyin.');
 });
 
 test('does not require AbortSignal.any or timeout and cleans up after a successful request', async (t) => {

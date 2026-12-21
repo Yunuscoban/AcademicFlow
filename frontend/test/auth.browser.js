@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -111,10 +111,19 @@ export async function checkInputContrast(page) {
 }
 
 async function checkLayout(page, name, screenshots) {
-  for (const width of /^(dashboard|notification)-/.test(name) ? [1440, 768, 360, 320] : [1440, 768, 360]) {
-    await page.setViewportSize({ width, height: 920 });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert(!overflow, `${name} overflows at ${width}px.`);
+  for (const [width, height] of [
+    [1920, 1080], [1440, 920], [1366, 768], [1024, 920],
+    [768, 920], [390, 844], [360, 800], [320, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      scale: window.visualViewport.scale,
+      pixelRatio: window.devicePixelRatio,
+    }));
+    assert.equal(layout.scale, 1);
+    assert.equal(layout.pixelRatio, 1);
+    assert(layout.width <= width, `${name} overflows at ${width}px.`);
     await checkInputContrast(page);
     if (screenshots) {
       await page.mouse.move(0, 0);
@@ -124,11 +133,79 @@ async function checkLayout(page, name, screenshots) {
       )));
       await page.screenshot({
         path: join(screenshots, `${name}-${width}.png`), animations: 'allow',
-        fullPage: name.startsWith('dashboard-') || ['project-new', 'project-detail-advisor', 'project-revision-conflict', 'meeting-agenda', 'meeting-request', 'notification-history'].includes(name),
+        fullPage: true,
       });
     }
   }
   await page.setViewportSize({ width: 1440, height: 920 });
+}
+
+async function checkFontLicenses(page, base) {
+  for (const filename of ['inter-OFL.txt', 'manrope-OFL.txt']) {
+    const response = await page.request.get(`${base}/licenses/${filename}`);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-type'], /^text\/plain\b/);
+    const expected = readFileSync(join(root, 'frontend', 'public', 'licenses', filename));
+    assert.deepEqual(await response.body(), expected, `${filename} must be served verbatim from the Docker image.`);
+  }
+  console.log('Browser: both complete font licenses are served by the production image.');
+}
+
+async function checkAuthArtworkContrast(page) {
+  for (const [width, height] of [[360, 800], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    const regions = await page.locator('.auth-aside-title, .auth-aside-title em, .auth-aside-copy > p:last-child').evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          text: element.textContent,
+          color: getComputedStyle(element).color,
+          minimum: element.matches('.auth-aside-title, em') ? 3 : 4.5,
+          x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+        };
+      }));
+    const copy = page.locator('.auth-aside-copy');
+    await copy.evaluate((element) => { element.style.visibility = 'hidden'; });
+    let background;
+    try {
+      background = await page.screenshot();
+    } finally {
+      await copy.evaluate((element) => { element.style.removeProperty('visibility'); });
+    }
+    const brightest = await page.evaluate(async ({ png, regions }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, image.width, image.height).data;
+      const linear = Array.from({ length: 256 }, (_, index) => {
+        const channel = index / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return regions.map((region) => {
+        let maximum = 0;
+        for (let y = Math.ceil(region.y); y < Math.floor(region.y + region.height); y++) {
+          for (let x = Math.ceil(region.x); x < Math.floor(region.x + region.width); x++) {
+            const index = (y * image.width + x) * 4;
+            maximum = Math.max(maximum, 0.2126 * linear[pixels[index]] + 0.7152 * linear[pixels[index + 1]] + 0.0722 * linear[pixels[index + 2]]);
+          }
+        }
+        return maximum;
+      });
+    }, { png: background.toString('base64'), regions });
+    for (let index = 0; index < regions.length; index++) {
+      const { text, color, minimum } = regions[index];
+      const ratio = (luminance(color) + 0.05) / (brightest[index] + 0.05);
+      assert(ratio >= minimum, `${width}px: "${text}" has contrast ${ratio.toFixed(2)}:1 against the artwork.`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 920 });
+  console.log('Browser: registration artwork contrast passed at 360 and 1366px.');
 }
 
 async function checkNativeFormPost(page, base) {
@@ -307,8 +384,10 @@ async function runScenarios(context, base, screenshots) {
   await page.getByRole('link', { name: 'Öğrenci kaydı' }).click();
   await page.getByRole('heading', { name: 'Öğrenci hesabı oluştur' }).waitFor();
   await checkLayout(page, 'register', screenshots);
+  await checkAuthArtworkContrast(page);
+  await checkFontLicenses(page, base);
   await checkNativeFormPost(page, base);
-  await visible('En az 12 karakter kullanın. Sınır 72 bayttır. Örneğin “a” bir, “ş” iki bayt sayılır.');
+  await visible('En az 12 karakter kullanın. Harfleri, rakamları ve simgeleri bir arada kullanmanız önerilir.');
   await registerButton().click();
   await page.waitForFunction(() => document.activeElement.id === 'fullName');
   await fillRegistration('eşleşmeyen parola');
@@ -412,6 +491,9 @@ async function runScenarios(context, base, screenshots) {
   await checkLayout(page, 'advisor', screenshots);
   await page.goto(`${base}/dashboard/student`);
   await page.waitForURL('**/dashboard/advisor');
+  await page.goto(base);
+  await page.waitForURL('**/dashboard/advisor');
+  assert.equal(await page.getByRole('link', { name: 'AcademicFlow' }).getAttribute('href'), '/dashboard/advisor');
   await context.clearCookies({ name: 'academicflow_session' });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.waitForURL('**/login');
@@ -419,15 +501,13 @@ async function runScenarios(context, base, screenshots) {
   console.log('Browser: connection recovery, deduplicated checks, logout with a pending check, advisor sign-in recovery and session expiration handling passed.');
 
   await page.goto(base);
-  await page.getByRole('heading', { name: 'Sistem durumu' }).waitFor();
-  const healthConnected = () => {
-    const statuses = [...document.querySelectorAll('dd')];
-    return statuses.length === 2 && statuses.every((item) => item.textContent.trim() === 'Bağlı');
-  };
-  await page.waitForFunction(healthConnected);
-  await page.getByRole('button', { name: 'Yenile' }).click();
-  await page.waitForFunction(healthConnected);
-  console.log('Browser: responsive layouts at 360, 768 and 1440px and existing health refresh passed.');
+  await page.getByRole('heading', { name: 'Tez ve proje danışmanlığı' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Sistem durumu' }).count(), 0);
+  await checkLayout(page, 'home', screenshots);
+  const health = await page.request.get(`${base}/api/health`);
+  assert.equal(health.status(), 200);
+  assert.deepEqual((await health.json()).data, { status: 'ok', database: 'up' });
+  console.log('Browser: responsive layouts from 320 to 1920px and backend health passed.');
 }
 
 async function main() {

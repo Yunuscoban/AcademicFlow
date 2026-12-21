@@ -352,6 +352,7 @@ export async function runMeetingScenarios(context, base, student, advisor, scree
     await page.goto(`${base}/meetings?projectId=${first}&status=approved&view=list`);
     const boundaryEntry = page.locator('.agenda-entry-button').filter({ has: page.locator(`time[datetime="${past.toISOString()}"]`) });
     await boundaryEntry.waitFor();
+    await checkLayout(page, 'meeting-history', screenshots);
     await page.clock.setSystemTime(new Date(endedAt - 1000));
     await boundaryEntry.evaluate((node) => node.click());
     await command('Görüşmeyi iptal et').waitFor();
@@ -399,6 +400,7 @@ export async function runMeetingScenarios(context, base, student, advisor, scree
     await page.goto(`${base}/meetings?projectId=${second}&status=pending&week=${laterDay}`);
     await page.waitForFunction(() => document.querySelectorAll('.agenda-entry-button').length === 51);
     await entry(secondTitle, '09:00').waitFor();
+    await checkLayout(page, 'meeting-dense', screenshots);
     await button('Tüm kayıtlar').click();
     await shown('Sayfa 1 / 6');
     assert.equal(await page.locator('.agenda-entry-button').count(), 10);

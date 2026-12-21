@@ -120,36 +120,22 @@ function ProjectDetail({ id }) {
   return (
     <>
       <Link to={list} className="workspace-link workspace-back">← Projelere dön</Link>
-      <WorkspaceHeading title={project?.title ?? 'Proje detayı'}>{project && projectTypes[project.type]}</WorkspaceHeading>
+      {project ? <header className="project-banner">
+        <div className="project-banner-label"><span>{projectTypes[project.type]}</span></div>
+        <h1>{project.title}</h1>
+        <p>Danışman · {project.advisor.fullName}</p>
+        <div className="project-banner-progress"><span>İlerleme</span><ProjectProgress value={project.progress} /></div>
+      </header> : <WorkspaceHeading title="Proje detayı" />}
       {currentNotice && <p ref={notice} tabIndex={-1} className={`feedback ${message?.conflict ? 'feedback-info' : 'feedback-success'}`}
         role={message?.conflict ? 'alert' : 'status'}>{currentNotice}</p>}
       {!positiveId(id) ? <WorkspaceState title="Geçersiz proje adresi" /> : !project ? <WorkspaceState error={error} reload={reload} pending={!error} /> : (
         <div className="project-detail">
-          <div className="project-document">
-            <section className="workspace-section"><h2>Açıklama</h2><p className="project-text">{project.description}</p></section>
-            <section className="workspace-section project-meetings-links">
-              <h2>Geri bildirim</h2>
-              <div className="workspace-actions">
-                <Link className="workspace-link" to={feedbackPath(id)} state={{ listQuery: location.state?.listQuery }}>
-                  Geri bildirim günlüğünü aç <span aria-hidden="true">↗</span>
-                </Link>
-              </div>
-            </section>
-            <section className="workspace-section project-meetings-links">
-              <h2>Görüşmeler</h2>
-              <div className="workspace-actions">
-                <Link className="workspace-link" to={`/meetings${meetingQuery({ projectId: id, view: 'list' })}`}>Projenin görüşmelerini aç <span aria-hidden="true">↗</span></Link>
-                {user.role === 'student' && project.status === 'active' && <Link className="workspace-link" to={`/meetings/new${meetingQuery({ projectId: id })}`}>Görüşme talep et <span aria-hidden="true">↗</span></Link>}
-              </div>
-            </section>
-            {project.decisionNote && <section className="workspace-section"><h2>{project.status === 'rejected' ? 'Ret gerekçesi' : 'Danışman notu'}</h2>
-              <p className="project-text">{project.decisionNote}</p></section>}
-          </div>
           <aside className="project-inspector" aria-labelledby="project-status-title">
-            <h2 id="project-status-title">Proje takibi</h2>
+            <div className="project-inspector-heading">
+              <h2 id="project-status-title">Proje takibi</h2>
+              <ProjectStatus status={project.status} />
+            </div>
             <dl>
-              <div><dt>Durum</dt><dd><ProjectStatus status={project.status} /></dd></div>
-              <div><dt>İlerleme</dt><dd><ProjectProgress value={project.progress} /></dd></div>
               <div><dt>Öğrenci</dt><dd>{project.student.fullName}</dd></div>
               <div><dt>Danışman</dt><dd>{project.advisor.fullName}</dd></div>
               <div><dt>Başvuru tarihi</dt><dd><time dateTime={project.createdAt}>{formatProjectDate(project.createdAt)}</time></dd></div>
@@ -163,6 +149,18 @@ function ProjectDetail({ id }) {
               {permissions.tracking && <>{action('update_progress', 'button-primary')}{action('complete')}</>}
             </div>}
           </aside>
+          <div className="project-document">
+            <nav className="project-links" aria-label="Projeyle ilgili işlemler">
+              <Link className="workspace-link" to={feedbackPath(id)} state={{ listQuery: location.state?.listQuery }}>
+                Geri bildirim günlüğünü aç <span aria-hidden="true">↗</span>
+              </Link>
+              <Link className="workspace-link" to={`/meetings${meetingQuery({ projectId: id, view: 'list' })}`}>Projenin görüşmelerini aç <span aria-hidden="true">↗</span></Link>
+              {user.role === 'student' && project.status === 'active' && <Link className="workspace-link" to={`/meetings/new${meetingQuery({ projectId: id })}`}>Görüşme talep et <span aria-hidden="true">↗</span></Link>}
+            </nav>
+            {project.decisionNote && <section className="workspace-section"><h2>{project.status === 'rejected' ? 'Ret gerekçesi' : 'Danışman notu'}</h2>
+              <p className="project-text">{project.decisionNote}</p></section>}
+            <section className="workspace-section"><h2>Araştırma özeti</h2><p className="project-text">{project.description}</p></section>
+          </div>
           {dialog && <ActionDialog key={dialog.action} action={dialog.action} project={project} onConfirm={confirm}
             onClose={() => setDialog(null)} pending={pending} failure={dialog.failure} />}
         </div>

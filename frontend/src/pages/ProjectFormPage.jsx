@@ -138,7 +138,7 @@ function ProjectForm({ initialProject }) {
         {canAssign && !checking && !advisors && <WorkspaceState error={advisorList.error} reload={advisorList.reload} pending={!advisorList.error} />}
         {missingDraftAdvisor && advisors && <p className="field-error" role="alert">Taslakta seçilen danışman artık listede yok. Başka bir danışman seçin.</p>}
         <div className="form-field"><label htmlFor="project-description">Açıklama</label>
-          <textarea {...field('description')} rows="8" readOnly={!!locked} required
+          <textarea {...field('description')} rows="6" readOnly={!!locked} required
             aria-describedby={errors.description ? 'project-description-error' : 'project-description-hint'} />
           {fieldError('description') || <p className="field-hint" id="project-description-hint">Amaç ve kapsamı en fazla {projectLimits.description.toLocaleString('tr-TR')} karakterle açıklayın.</p>}
         </div>

@@ -7,7 +7,11 @@ export async function runNotificationScenarios(context, base, advisor, screensho
   const client = () => request.newContext({ baseURL: base, extraHTTPHeaders: { Origin: base } });
   const studentApi = await client();
   const advisorApi = await client();
-  const student = { fullName: 'İpek Güneş', email: 'notification-student@example.test', password: randomBytes(24).toString('hex') };
+  const student = {
+    fullName: 'İpek Güneş Defne Zeynep Elif Selin Naz Yağmur Deniz Yıldız Işık Aksoy Demir Kaya Arslan Yalçın Özdemir',
+    email: 'notification-student@example.test',
+    password: randomBytes(24).toString('hex'),
+  };
   const login = ({ email, password }) => ({ email, password });
   const bell = () => page.getByRole('button', { name: /^Bildirimler/ });
   const text = (value) => page.getByText(value, { exact: true });
@@ -15,6 +19,14 @@ export async function runNotificationScenarios(context, base, advisor, screensho
   const link = (value) => page.getByRole('link', { name: value, exact: true });
   const row = (type) => page.locator('.notification-item').filter({ hasText: type });
   const key = () => randomBytes(16).toString('hex');
+
+  async function checkMobileTargets() {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const heights = await page.locator('.notification-target:visible').evaluateAll((links) =>
+      links.map((entry) => entry.getBoundingClientRect().height));
+    assert(heights.length > 0 && heights.every((height) => height >= 44), 'Mobile notification targets must be at least 44px high.');
+    await page.setViewportSize({ width: 1440, height: 920 });
+  }
 
   async function result(response, status = 200) {
     assert.equal(response.status(), status, new URL(response.url()).pathname);
@@ -43,6 +55,43 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     await text('Henüz bildirim yok.').waitFor();
     await unread(0);
     assert.equal(await page.locator('.notification-badge').count(), 0);
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    const account = page.locator('.workspace-account-mobile summary');
+    const menu = page.locator('.workspace-account-mobile');
+    const signOut = button('Çıkış yap');
+    await account.press('Enter');
+    await menu.getByText(student.fullName, { exact: true }).waitFor();
+    await page.keyboard.press('Tab');
+    assert(await signOut.evaluate((node) => node === document.activeElement));
+    assert(await menu.evaluate((node) => node.open));
+    const popup = await menu.locator('.workspace-account-menu').boundingBox();
+    const filter = await button('Okunmamış').boundingBox();
+    assert(popup.x < filter.x + filter.width && popup.x + popup.width > filter.x
+      && popup.y < filter.y + filter.height && popup.y + popup.height > filter.y,
+    'The long-name fixture must reproduce the potential filter overlap.');
+    await page.keyboard.press('Tab');
+    assert(await button('Tümünü okundu işaretle').evaluate((node) => node === document.activeElement));
+    assert(await menu.evaluate((node) => !node.open));
+    await signOut.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Tab');
+    assert(await button('Tümü').evaluate((node) => node === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert(await button('Okunmamış').evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return document.activeElement === node && node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }));
+    await page.keyboard.press('Enter');
+    await text('Okunmamış bildirim yok.').waitFor();
+    assert(await button('Okunmamış').evaluate((node) => node === document.activeElement));
+    await button('Tümü').click();
+    await text('Henüz bildirim yok.').waitFor();
+    await account.press('Enter');
+    await page.keyboard.press('Shift+Tab');
+    assert(await menu.evaluate((node) => !node.open));
+    assert(await link('Danışmanlar').evaluate((node) => node === document.activeElement));
+    await page.setViewportSize({ width: 1440, height: 920 });
+    console.log('Browser: long-name mobile account closes on forward and reverse Tab without covering or stealing notification filter focus.');
 
     const project = async (title) => result(await studentApi.post('/api/projects', {
       data: { title, description: 'Araştırma kapsamı ve kaynakların sistematik incelemesi.', advisorId: identity.id, type: 'thesis' },
@@ -83,6 +132,7 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     await bell().click();
     await row('Yeni görüşme talebi').waitFor();
     await checkLayout(page, 'notification-panel', screenshots);
+    await checkMobileTargets();
     await link('Yeni görüşme talebi').click();
     await page.waitForURL((url) => url.pathname === '/meetings' && url.searchParams.get('projectId') === String(active.id) && url.searchParams.get('view') === 'list');
     await bell().click();
@@ -98,6 +148,7 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     await button('Tümü').click();
     await row('Yeni proje başvurusu').waitFor();
     await checkLayout(page, 'notification-history', screenshots);
+    await checkMobileTargets();
     await button('Okunan').click();
 
     await result(await advisorApi.patch(`/api/meetings/${meeting.id}/status`, { data: { action: 'approve' } }));
@@ -149,7 +200,8 @@ export async function runNotificationScenarios(context, base, advisor, screensho
       await route.abort('failed');
     }, { times: 1 });
     await button('Tümünü okundu işaretle').click();
-    await text('Okuma işlemi doğrulanamadı. Güncel durumu kontrol edip gerekirse tekrar deneyin.').waitFor();
+    const writeError = 'Okuma işlemi doğrulanamadı. Güncel durumu kontrol edip gerekirse tekrar deneyin.';
+    await page.locator('.notification-history').getByText(writeError, { exact: true }).waitFor();
     await unread(1, 'after lost response');
     await text('1 bildirim').waitFor();
     assert.equal(await row('Proje ilerlemesi güncellendi').count(), 1);
@@ -157,6 +209,8 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     // Open both views, then keep the confirmed bulk response and /me response in flight.
     await bell().click();
     const preview = page.getByRole('region', { name: 'Son bildirimler' });
+    await preview.getByText(writeError, { exact: true }).waitFor();
+    assert.equal(await page.getByRole('alert').filter({ hasText: writeError }).count(), 1);
     const previewLink = preview.getByRole('link', { name: 'Proje ilerlemesi güncellendi' }).first();
     await previewLink.waitFor();
     await previewLink.focus();
@@ -247,7 +301,7 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     try {
       await browserLogin(advisor);
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await page.getByText(advisor.name, { exact: true }).waitFor();
+      await page.locator('.workspace-account-desktop .workspace-identity').getByText(advisor.name, { exact: true }).waitFor();
     } finally { release.resolve(); }
     await delivered.promise;
     await unread(2);

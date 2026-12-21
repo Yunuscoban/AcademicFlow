@@ -109,7 +109,7 @@ export function AuthForm({ mode, onSubmit }) {
       {failure && <p className="feedback feedback-error" role="alert">{failure}</p>}
       <button type="submit" className="button button-primary auth-submit"
         disabled={pending} aria-busy={pending}>
-        {pending ? pendingLabel : submitLabel}
+        {pending ? pendingLabel : submitLabel}<span aria-hidden="true">→</span>
       </button>
     </form>
   );

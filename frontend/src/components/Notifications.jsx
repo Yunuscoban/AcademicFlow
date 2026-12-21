@@ -55,12 +55,14 @@ export function NotificationRows({ resource, write, fallback, empty, limit, onVi
   </ol>;
 }
 
+function notificationErrorText(error) {
+  if (!error) return '';
+  return error.code === 'NETWORK_ERROR' || error.status >= 500 || error.code === 'UNEXPECTED_RESPONSE'
+    ? 'Okuma işlemi doğrulanamadı. Güncel durumu kontrol edip gerekirse tekrar deneyin.' : workspaceErrorMessage(error);
+}
+
 export function NotificationWriteError({ error }) {
-  if (!error) return null;
-  return <p className="feedback feedback-error" role="alert">
-    {error.code === 'NETWORK_ERROR' || error.status >= 500 || error.code === 'UNEXPECTED_RESPONSE'
-      ? 'Okuma işlemi doğrulanamadı. Güncel durumu kontrol edip gerekirse tekrar deneyin.' : workspaceErrorMessage(error)}
-  </p>;
+  return error && <p className="feedback feedback-error">{notificationErrorText(error)}</p>;
 }
 
 function NotificationPreview({ id, close }) {
@@ -80,7 +82,7 @@ function NotificationPreview({ id, close }) {
 
 export function NotificationBell() {
   const resource = useNotificationResource(unreadNotificationPath);
-  const { message } = useNotificationWrite();
+  const { message, error } = useNotificationWrite();
   const count = resource.data?.data.count;
   const badge = notificationBadge(count);
   const { key } = useLocation();
@@ -125,6 +127,7 @@ export function NotificationBell() {
       {badge && <span className="notification-badge" aria-hidden="true">{badge}</span>}
     </button>
     {open && <NotificationPreview id={id} close={close} />}
+    <span className="sr-only" role="alert">{notificationErrorText(error)}</span>
     <span className="sr-only" role="status">{message}</span>
   </div>;
 }

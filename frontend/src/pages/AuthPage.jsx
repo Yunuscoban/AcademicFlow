@@ -39,20 +39,16 @@ export function AuthPage({ mode }) {
     <div className="auth-layout surface">
       <aside className="auth-aside" aria-label="AcademicFlow hakkında">
         <div className="auth-aside-copy">
-          <p className="eyebrow">Akademik çalışma alanı</p>
-          <p className="auth-aside-title">Tez ve proje<br /> danışmanlığı</p>
-          <p>Öğrenciler ve danışmanlar için ortak bir çalışma alanı.</p>
+          <p className="auth-aside-title">Birlikte<br /> derinleşen<br /> <em>araştırmalar.</em></p>
+          <p>Tezini, danışman görüşmelerini ve geri bildirimlerini tek yerde takip et.</p>
         </div>
       </aside>
 
       <section className="auth-content" aria-labelledby="auth-title">
-        <div className="auth-inner">
+        <div className={registration ? 'auth-inner auth-registration' : 'auth-inner'}>
+          {!registration && <span className="auth-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M6 10h12v11H6z M9 10V7a3 3 0 0 1 6 0v3" /></svg></span>}
           <h1 id="auth-title">{registration ? 'Öğrenci hesabı oluştur' : 'Giriş yap'}</h1>
-          <p className="auth-description">
-            {registration
-              ? 'Öğrenci hesabınızı oluşturmak için bilgilerinizi girin.'
-              : 'Öğrenci veya danışman hesabınızla devam edin.'}
-          </p>
+          {!registration && <p className="auth-description">Öğrenci veya danışman hesabınızla devam edin.</p>}
 
           {!registration && notice && (
             <p className={`feedback ${notice === 'expired' ? 'feedback-info' : 'feedback-success'}`} role="status">
@@ -66,9 +62,7 @@ export function AuthPage({ mode }) {
               {registration ? 'Giriş yapın' : 'Öğrenci kaydı'}
             </Link>
           </p>
-          {registration && (
-            <p className="form-note">Danışman hesapları sistem operatörü tarafından oluşturulur.</p>
-          )}
+          <p className="form-note">Danışman hesaplarını sistem operatörü açar.</p>
         </div>
       </section>
     </div>

@@ -40,7 +40,7 @@ export async function runDashboardScenarios(context, base, advisor, screenshots,
       data: { action, ...fields },
     }).then(result.bind(null));
     const first = await project('Kıyı arşivlerinde sözlü tarih');
-    const second = await project('Kent belleği ve kamusal mekân');
+    const second = await project('Kent belleği, kamusal mekân ve kıyı mahallelerinin sözlü tarih kayıtları üzerinden dönemsel karşılaştırılması');
     await project('Yerel süreli yayınların sayısallaştırılması');
     const returned = await project('Mahalle haritalarının kaynak incelemesi');
     const done = await project('Görsel kültür için kaynak dizini');
@@ -74,6 +74,53 @@ export async function runDashboardScenarios(context, base, advisor, screenshots,
     const progress = section('Etkin projelerde ilerleme');
     assert.equal(await progress.getByRole('progressbar').evaluateAll((bars) => bars.map((bar) => bar.value).sort((a, b) => a - b).join(',')), '30,65');
     await checkLayout(page, 'dashboard-student', screenshots);
+    await page.setViewportSize({ width: 360, height: 820 });
+    const cover = await progress.locator('.dashboard-feature').boundingBox();
+    const ring = await progress.locator('.dashboard-ring').boundingBox();
+    assert(ring.y >= cover.y && ring.y + ring.height <= cover.y + cover.height,
+      'Long project titles must keep progress inside the cover on mobile.');
+    assert(ring.x >= cover.x && ring.x + ring.width <= cover.x + cover.width);
+    const account = page.locator('.workspace-account-mobile summary');
+    const menu = page.locator('.workspace-account-mobile');
+    const signOut = page.getByRole('button', { name: 'Çıkış yap', exact: true });
+    await account.press('Enter');
+    await signOut.waitFor();
+    await page.keyboard.press('Tab');
+    assert(await signOut.evaluate((node) => document.activeElement === node));
+    await page.keyboard.press('Escape');
+    assert(await account.evaluate((node) => document.activeElement === node && !node.parentElement.open));
+    await signOut.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Tab');
+    assert(await menu.evaluate((node) => !node.contains(document.activeElement)));
+
+    await account.press('Enter');
+    const projects = link('Projeler');
+    await projects.focus();
+    assert(await menu.evaluate((node) => !node.open));
+    assert(await projects.evaluate((node) => document.activeElement === node));
+    // Also cover an open disclosure whose trigger did not receive focus.
+    await menu.evaluate((node) => { node.open = true; });
+    assert(await menu.evaluate((node) => node.open));
+    await page.keyboard.press('Escape');
+    assert(await projects.evaluate((node) => document.activeElement === node));
+    assert(await menu.evaluate((node) => !node.open));
+
+    await account.press('Enter');
+    await projects.click();
+    await page.waitForURL('**/projects');
+    await page.waitForFunction(() => document.activeElement.id === 'main' && !document.querySelector('.workspace-account-mobile').open);
+    await signOut.waitFor({ state: 'hidden' });
+    await account.press('Enter');
+    await signOut.waitFor();
+    await page.goBack();
+    await page.waitForURL('**/dashboard/student');
+    await page.waitForFunction(() => document.activeElement.id === 'main' && !document.querySelector('.workspace-account-mobile').open);
+    await text(note).waitFor();
+    await account.press('Enter');
+    await signOut.waitFor();
+    console.log('Browser: mobile account Escape, focus, hidden controls, navigation and back at 360px passed.');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 920 });
     const journal = section('Son danışman notları').getByRole('link', { name: first.title });
     await journal.focus();
     await page.keyboard.press('Enter');
@@ -192,7 +239,7 @@ export async function runDashboardScenarios(context, base, advisor, screenshots,
     await page.waitForURL('**/dashboard/student');
     await section('Son danışman notları').getByText(note).waitFor();
     assert.equal(await page.getByRole('heading', { name: `Merhaba, ${advisor.name}` }).count(), 0);
-    console.log('Browser: both dashboards, empty account, progress, feedback, Istanbul agenda, retry, partial load, cancellation and four viewport widths passed.');
+    console.log('Browser: both dashboards, empty account, progress, feedback, Istanbul agenda, retry, partial load, cancellation and mobile account focus passed.');
   } finally {
     await page.close();
     await studentApi.dispose();

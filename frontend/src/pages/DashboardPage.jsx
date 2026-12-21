@@ -11,6 +11,8 @@ import { useWorkspaceResource } from '../workspace/useWorkspace.js';
 const projectList = (status) => `/projects${projectQuery({ status })}`;
 const meetingList = (status, projectId) => `/meetings${meetingQuery({ status, projectId, view: 'list' })}`;
 const belongsTo = (result, user) => result?.data?.viewer?.id === user.id && result.data.viewer.role === user.role;
+const meetingDay = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric' });
+const meetingMonth = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', month: 'short' });
 
 function ProjectTotals({ totals, student }) {
   const counts = [
@@ -19,7 +21,12 @@ function ProjectTotals({ totals, student }) {
   ];
   if (!student) counts.push(['Atanmış öğrenci', 'students']);
   return <dl className="dashboard-totals" aria-label="Proje özeti">
-    {counts.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{totals[key]}</dd></div>)}
+    {counts.map(([label, key]) => <div key={key}>
+      <dt>{label}</dt>
+      <dd>{student && key !== 'total' && totals[key] > 0
+        ? <Link to={projectList(key)} aria-label={`${label} (${totals[key]})`}>{totals[key]}</Link>
+        : totals[key]}</dd>
+    </div>)}
   </dl>;
 }
 
@@ -50,6 +57,9 @@ function MeetingRows({ entries, pending = false }) {
     const target = pending ? meetingList('pending', entry.projectId)
       : `/meetings${meetingQuery({ status: 'approved', projectId: entry.projectId, week: istanbulDay(entry.startsAt) })}`;
     return <li key={entry.id}>
+      {!pending && <span className="dashboard-date-tile" aria-hidden="true">
+        <strong>{meetingDay.format(new Date(entry.startsAt))}</strong>{meetingMonth.format(new Date(entry.startsAt))}
+      </span>}
       <div><Link className="dashboard-title-link" to={target}>{entry.title}</Link></div>
       <time dateTime={entry.startsAt}>{meetingDate(entry.startsAt)} · {timeRange(entry)}</time>
     </li>;
@@ -57,7 +67,7 @@ function MeetingRows({ entries, pending = false }) {
 }
 
 function Agenda({ meetings, student }) {
-  return <section className="workspace-section dashboard-section" aria-labelledby="dashboard-agenda-title">
+  return <section className="workspace-section dashboard-section dashboard-agenda" aria-labelledby="dashboard-agenda-title">
     <div className="dashboard-section-heading"><h2 id="dashboard-agenda-title">Görüşme ajandası</h2>
       <Link className="workspace-link dashboard-link" to="/meetings">Ajandayı aç</Link></div>
     {!meetings ? <p>Görüşme bilgileri alınamadı.</p> : <>
@@ -74,16 +84,31 @@ function Agenda({ meetings, student }) {
   </section>;
 }
 
-function ActiveProjects({ projects }) {
-  return <section className="workspace-section dashboard-section" aria-labelledby="dashboard-active-title">
-    <div className="dashboard-section-heading"><h2 id="dashboard-active-title">Etkin projelerde ilerleme</h2>
+function ActiveProjects({ projects, student }) {
+  const [lead] = student ? projects?.active ?? [] : [];
+  const remaining = lead ? projects.active.slice(1) : projects?.active ?? [];
+  return <section className="workspace-section dashboard-section dashboard-active" aria-labelledby="dashboard-active-title">
+    {lead && <div className="dashboard-feature" data-long={lead.title.length > 78}>
+      <div>
+        <p className="dashboard-feature-label">Etkin proje</p>
+        <h2><Link to={projectPath(lead.id)}>{lead.title}</Link></h2>
+        <p>{lead.participant}</p>
+        <Link className="button button-light" to={projectPath(lead.id)}>Projeyi aç <span aria-hidden="true">→</span></Link>
+      </div>
+      <div className="dashboard-ring" style={{ '--project-progress': `${lead.progress}%` }}>
+        <progress className="sr-only" aria-label="İlerleme" max="100" value={lead.progress} />
+        <div aria-hidden="true"><strong>%{lead.progress}</strong><span>İlerleme</span></div>
+      </div>
+    </div>}
+    <div className="dashboard-section-heading">
+      <h2 id="dashboard-active-title" className={lead && !remaining.length ? 'sr-only' : undefined}>Etkin projelerde ilerleme</h2>
       {projects && <Link className="workspace-link dashboard-link" to="/projects">Tüm projeler ({projects.totals.total})</Link>}</div>
     {!projects ? <p>İlerleme bilgileri alınamadı.</p> : projects.active.length ? <>
-      <ul className="dashboard-rows dashboard-progress">{projects.active.map((project) => <li key={project.id}>
+      {remaining.length > 0 && <ul className="dashboard-rows dashboard-progress">{remaining.map((project) => <li key={project.id}>
         <div><Link className="dashboard-title-link" to={projectPath(project.id)}>{project.title}</Link>
           <span>{project.participant}</span></div>
         <ProjectProgress value={project.progress} />
-      </li>)}</ul>
+      </li>)}</ul>}
       {projects.totals.active > projects.active.length &&
         <Link className="workspace-link dashboard-link" to={projectList('active')}>Tüm etkin projeleri aç</Link>}
     </> : <p>Etkin proje yok.</p>}
@@ -91,7 +116,7 @@ function ActiveProjects({ projects }) {
 }
 
 function RecentFeedback({ entries, student }) {
-  return <section className="workspace-section dashboard-section" aria-labelledby="dashboard-feedback-title">
+  return <section className="workspace-section dashboard-section dashboard-feedback" aria-labelledby="dashboard-feedback-title">
     <div className="dashboard-section-heading"><h2 id="dashboard-feedback-title">
       {student ? 'Son danışman notları' : 'Son yazdığınız notlar'}
     </h2></div>
@@ -115,6 +140,8 @@ export function DashboardPage() {
   const status = useRef(null);
   const partial = summary && (!summary.projects || !summary.meetings || !summary.feedback);
   const empty = summary?.projects?.totals.total === 0;
+  const agenda = <Agenda meetings={summary?.meetings} student={student} />;
+  const active = <ActiveProjects projects={summary?.projects} student={student} />;
 
   useEffect(() => {
     if (identityMismatch) refreshSession();
@@ -142,14 +169,20 @@ export function DashboardPage() {
       {summary && !data && !error && <p role="status">Genel bakış yenileniyor…</p>}
     </div>
     {summary && <>
-      {empty && <section className="dashboard-empty"><ProjectEmptyState role={user.role} /></section>}
-      {summary.projects && <ProjectTotals totals={summary.projects.totals} student={student} />}
-      <div className="dashboard-layout">
-        {!empty && <ProjectQueue projects={summary.projects} student={student} />}
-        <Agenda meetings={summary.meetings} student={student} />
-        <ActiveProjects projects={summary.projects} />
-        <RecentFeedback entries={summary.feedback} student={student} />
+      {!student && summary.projects && <ProjectTotals totals={summary.projects.totals} student={student} />}
+      <div className={`dashboard-layout ${student ? 'student-dashboard' : 'advisor-dashboard'}`}>
+        <div className="dashboard-column">
+          {empty && <section className="dashboard-empty"><ProjectEmptyState role={user.role} /></section>}
+          {student && active}
+          {!empty && <ProjectQueue projects={summary.projects} student={student} />}
+          {!student && agenda}
+        </div>
+        <div className="dashboard-column">
+          {student ? agenda : active}
+          <RecentFeedback entries={summary.feedback} student={student} />
+        </div>
       </div>
+      {student && summary.projects && <ProjectTotals totals={summary.projects.totals} student />}
       {!student && <Link className="workspace-link dashboard-link dashboard-directory" to="/students">Öğrenci listesini aç</Link>}
     </>}
   </>;

@@ -4,7 +4,7 @@ AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje 
 
 ## Mevcut durum
 
-**Giriş, öğrenci kaydı, proje çalışma alanı, görüşme ajandası ve geri bildirim günlüğü hazır.** Öğrenciler başvurularını takip eder, etkin projeleri için görüşme ister ve danışman notlarını okur. Danışmanlar proje ilerlemesini yönetir, görüşme sonuçlarını kaydeder ve geri bildirim yazar. Başlangıç ekranı API ve MySQL durumunu `/api/health` üzerinden gösterir. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+Meridyen görsel sistemi karşılama, giriş, öğrenci kaydı ve rol bazlı çalışma alanlarında kullanılır. Öğrenciler başvurularını, görüşmelerini ve danışman notlarını takip eder. Danışmanlar karar kuyruğunu, öğrencilerini ve proje ilerlemesini yönetir. API ve MySQL sağlığı işletim için `/api/health` üzerinden kontrol edilir. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
 
 ## Teknolojiler
 
@@ -116,13 +116,17 @@ npm.cmd run test:browser --prefix frontend
 
 Tarayıcı testi ayrı bir Compose projesi, `academicflow_browser_test` şeması ve ayrı Chrome profili kullanır. Öğrenci kaydını, iki rolle girişi, rol sınırlarını ve responsive düzeni sınar. Ayrıca yerel form gönderiminin POST kaldığını, `AbortSignal.any()` devre dışıyken oturumun çalıştığını, bağlantı geri geldiğinde tek kontrol yapıldığını ve geciken yanıtların çıkışı veya gezinmeyi geçersiz kılmadığını doğrular. Test ortamı kapanırken kendi volume'u ve Chrome profili temizlenir.
 
-Koşum, proje akışlarının ardından görüşme talebi, onay, ret, iptal ve sonuç kaydını sınar. Chrome `America/New_York` saat dilimindeyken İstanbul tarih ve saatleri, kayıp yazma yanıtları, depolama hataları ve birden fazla sayfaya yayılan haftalık ajanda doğrulanır. Geri bildirim senaryoları önizleme, öğrenci ve danışman erişimi, sayfalama, depolama kurtarma, tamamlanmış proje ve geciken proje yanıtlarını kapsar. Windows PowerShell'de ekran görüntüleri için komuttan önce `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarlanabilir. Görüntüler `.cache/academicflow-screens-*` altında tutulur.
+Yerleşim kontrolleri Chrome'da %100 yakınlaştırmayla 320×640, 360×800, 390×844, 768×920, 1024×920, 1366×768, 1440×920 ve 1920×1080 boyutlarında çalışır. Testler yatay taşmayı ve etkin form alanlarının kenarlık kontrastını denetler. Tam sayfa görüntüleri için PowerShell'de komuttan önce `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarlayın. Test, yazı tiplerinin yüklenmesini ve sonlu animasyonların bitmesini bekler. Görüntüler Git'in yok saydığı `.cache/academicflow-screens-*` altında saklanır.
 
-Proje senaryoları da aynı komutla çalışır. Sunucuya ulaşan ancak yanıtı tarayıcıya ulaşmayan başvuru, düzenleme sırasında değişen proje durumu, liste işlemlerinden sonraki klavye odağı ve form kenarlığı kontrastı sınanır. Ekran görüntüsü almak için çalıştırmadan önce PowerShell'de `$env:ACADEMICFLOW_SCREENSHOTS = '1'` ayarla. Yazı tipleri ve sonlu animasyonlar tamamlandıktan sonra 360, 768 ve 1440 piksel genişliklerde alınan görüntüler `.cache/academicflow-screens-*` altında saklanır. Tarayıcı senaryoları örnek hesapları kullanır.
+Kayıt ekranında görsel üzerindeki büyük metinler için en az 3:1 ve açıklama metni için en az 4,5:1 kontrast, 360 ve 1366 piksel genişliklerde gerçek tarayıcı görüntüsünün arka plan pikselleriyle denetlenir.
 
-Genel bakış senaryosu iki rolün gerçek verilerini, boş hesabı, geri bildirim bağlantısını, kısmi ve tam API hatasını ve gecikmiş yanıtı sınar. Panel için 320 piksel genişlik de kontrol edilir.
+Proje senaryoları sunucuda kaydedilen ancak yanıtı tarayıcıya ulaşmayan başvuruyu, düzenleme sırasında değişen proje durumunu ve liste işlemlerinden sonraki klavye odağını sınar. Mobil proje detayında durum, ilerleme ve yetkiye uygun işlemler açıklamadan önce gelir. 320×640 örneğinde danışmanın onay düğmesinin alt menüyle örtüşmediği kontrol edilir.
 
-Bildirim senaryosu öğrenci ile danışman arasındaki gerçek bildirim akışını, görünür ve gizli sekme davranışını, klavye odağını, kayıp okuma yanıtını ve hesap değişimini sınar. Aynı hesabın doğrulandığı gecikmeli toplu okuma sırasında tek oturum sorgusu yapıldığını, panel odağının korunduğunu ve yeni bildirimin okunmamış kaldığını da kontrol eder. Çan paneli ve geçmiş ekranı 320, 360, 768 ve 1440 pikselde kontrol edilir.
+Genel bakış senaryosu iki rolün gerçek verilerini, boş hesabı, geri bildirim bağlantısını, kısmi ve tam API hatasını ve gecikmiş yanıtı sınar. Öğrenci panelinde uzun proje başlığının ilerleme göstergesini kapak dışına taşırmadığı doğrulanır. Mobil hesap menüsü 360 pikselde Escape, klavye odağı, rota değişimi ve tarayıcı geri gezinmesi açısından sınanır.
+
+Görüşme senaryoları talep, onay, ret, iptal ve sonuç kaydını sınar. Chrome `America/New_York` saat dilimindeyken İstanbul tarih ve saatleri, kayıp yazma yanıtları, depolama hataları ve birden fazla sayfaya yayılan haftalık ajanda doğrulanır. Geri bildirim senaryoları önizleme, öğrenci ve danışman erişimi, sayfalama, depolama kurtarma, tamamlanmış proje ve geciken proje yanıtlarını kapsar.
+
+Bildirim senaryosu öğrenci ile danışman arasındaki gerçek bildirim akışını, görünür ve gizli sekme davranışını, klavye odağını, kayıp okuma yanıtını ve hesap değişimini sınar. Aynı hesabın doğrulandığı gecikmeli toplu okuma sırasında tek oturum sorgusu yapıldığını, panel odağının korunduğunu ve yeni bildirimin okunmamış kaldığını da kontrol eder. Mobilde panel ve bildirim geçmişindeki hedef bağlantıların en az 44 piksel yüksekliğe sahip olduğu sınanır.
 
 ## Sürekli entegrasyon
 
@@ -325,4 +329,6 @@ Geçersiz alan, tarih veya anahtar `400 VALIDATION_ERROR`, bozuk JSON `400 INVAL
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, proje ortamının incelenmesinde, teknik plan, uygulama temeli, kimlik doğrulaması, proje veri modeli, proje API'si ve arayüzü, Docker, test ve CI çalışmalarında kullanıldı. Giriş ve kayıt ekranındaki kütüphane görseli OpenAI ImageGen ile üretildi. Uygulama geliştikçe katkılar ve doğrulamalar bu bölümde güncellenecek.
+OpenAI Codex, teknik planlama, uygulama altyapısı, veri modeli, arayüz, test, Docker ve CI çalışmalarında kullanıldı. Meridyen araştırma rölyefi bu proje için OpenAI ImageGen ile üretildi. Yerel [WebP görseli](frontend/src/assets/research-relief.webp) karşılama, oturum ve öğrenci panelindeki etkin proje yüzeyinde kullanılır. Kapak deseni CSS ile oluşturulur. Bu görseller akademik ölçüm veya araştırma sonucu içermez. Prototipin belirli bir örnek teze ait kıyı illüstrasyonu üretim projesi kapaklarına aktarılmadı.
+
+Inter ve Manrope Google Fonts'tan alınan yerel Latin ve Latin Extended WOFF2 dosyalarıyla sunulur. Fontlar SIL Open Font License 1.1 kapsamındadır. Lisans metinleri `frontend/public/licenses/` altında tutulur ve üretim derlemesiyle Docker imajına aktarılır. Tarayıcı testi dağıtılan `/licenses/inter-OFL.txt` ve `/licenses/manrope-OFL.txt` yanıtlarının kaynak lisans metinleriyle birebir eşleştiğini denetler. [Inter lisansı](frontend/public/licenses/inter-OFL.txt) · [Manrope lisansı](frontend/public/licenses/manrope-OFL.txt)

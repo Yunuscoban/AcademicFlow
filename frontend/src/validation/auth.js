@@ -8,7 +8,7 @@ const loneSurrogate = /[\uD800-\uDFFF]/u;
 const emailPattern = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export const registrationPasswordHint =
-  `En az ${minRegistrationPasswordLength} karakter kullanın. Sınır ${maxPasswordBytes} bayttır. Örneğin “a” bir, “ş” iki bayt sayılır.`;
+  `En az ${minRegistrationPasswordLength} karakter kullanın. Harfleri, rakamları ve simgeleri bir arada kullanmanız önerilir.`;
 
 export function validateAuthForm(values, registration) {
   const email = (values.email ?? '').trim().toLowerCase();
@@ -31,8 +31,10 @@ export function validateAuthForm(values, registration) {
 
   if (registration && /[\r\n]/.test(password)) {
     errors.password = 'Yeni parolanız satır sonu içeremez.';
-  } else if (loneSurrogate.test(password) || encoder.encode(password).length > maxPasswordBytes) {
-    errors.password = 'Parolanız geçerli karakterlerden oluşmalı ve 72 UTF-8 baytını aşmamalı.';
+  } else if (loneSurrogate.test(password)) {
+    errors.password = 'Parolanızda geçersiz bir karakter var.';
+  } else if (encoder.encode(password).length > maxPasswordBytes) {
+    errors.password = 'Bu parola çok uzun. Daha kısa bir parola deneyin.';
   } else if (registration && [...password].length < minRegistrationPasswordLength) {
     errors.password = 'En az 12 karakterli bir parola girin.';
   } else if (!password) {
