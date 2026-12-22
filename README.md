@@ -141,7 +141,7 @@ CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git 
 
 | Rota | Kullanım |
 |---|---|
-| `/` | AcademicFlow başlangıç ekranı ve API/MySQL sağlık kontrolü. |
+| `/` | Ziyaretçi için karşılama ekranı. Oturum açıksa ilgili rolün paneline yönlendirir. |
 | `/login` | Öğrenci ve danışman için ortak giriş. |
 | `/register` | Öğrenci kaydı. Kayıt tamamlandığında giriş ekranı açılır. |
 | `/dashboard` | Oturumdaki role göre ilgili panele yönlendirir. |
@@ -150,11 +150,17 @@ CI sonucunun başarılı olması için iki işin de geçmesi gerekir. Aynı Git 
 | `/projects` | Rol kapsamındaki projeler. Başlık, tür, durum ve sayfa seçimi URL'de saklanır. |
 | `/projects/:projectId` | Açıklama, katılımcılar, ilerleme, karar notu ve duruma göre yapılabilen işlemler. |
 | `/projects/new`, `/projects/:projectId/edit` | Öğrenci başvuru ve düzenleme formları. Danışman seçimi gerçek dizine bağlıdır. |
+| `/meetings`, `/meetings/new` | Haftalık ajanda ve görüşme listesi. Öğrenci etkin bir proje için İstanbul saatine göre görüşme talep eder. |
+| `/projects/:projectId/feedback` | Projenin geri bildirim günlüğü. Atanmış danışman etkin projeye not ekleyebilir. |
 | `/advisors`, `/students` | Öğrenciye danışman dizini, danışmana kendi öğrenci dizini. |
 
 React Context başlangıçta ve girişten sonra `GET /api/auth/me` ile oturumu doğrular. Açık panel, pencere tekrar odaklandığında veya görünürken 60 saniyede bir yeniden doğrulanır. Geçici ağ veya sunucu hatasında bağlantı geri geldiğinde tek bir kontrol yapılır. Yanıt `401` ise geçerli bir oturum bulunmadığı gösterilir. `403` ayrı ele alınır. Çıkış, bekleyen oturum kontrolünü iptal eder ve başarı bildirimi yalnız API `204` yanıtı verdiğinde gösterilir. Tarayıcı yerel depolamasına parola veya token yazılmaz.
 
 Danışmanın onay veya ret isteğinde incelediği başvurunun revizyonu gönderilir. Çakışma durumunda arayüz güncel detayı getirir ve danışmandan yeni bir karar alır. Silme ve tamamlama işlemlerinde onay istenir.
+
+Danışman ilerlemeyi %0–99 arasında günceller. %100 için **Projeyi tamamla** işlemini kullanır. Bekleyen veya onaylanmış görüşmeler tamamlamayı engelliyorsa **Görüşmeleri aç** bağlantısı yalnız o projenin görüşmelerini gösterir.
+
+Bildirim bağlantıları proje detayını, geri bildirim günlüğünü veya projeye göre filtrelenmiş görüşme listesini açar. Hedef zaten açıksa da veriler yeniden alınır. Geri bildirim günlüğü en yeni kayıtların bulunduğu ilk sayfadan açılır.
 
 ## Kimlik doğrulama API'si
 

@@ -5,7 +5,7 @@ import { clearFeedbackDrafts, hasFeedbackDrafts, readFeedbackDraft, writeFeedbac
 import {
   feedbackByteLength, feedbackSubmission, formatFeedbackDate, formatFeedbackTime, validateFeedback,
 } from '../src/workspace/feedback.js';
-import { workspaceApi } from '../src/api/workspace.js';
+import { workspaceApi, workspaceErrorMessage } from '../src/api/workspace.js';
 import { projectSubmission } from '../src/workspace/project-submission.js';
 import { actionPayload, projectFilters, projectPermissions, projectQuery, validateProjectFields } from '../src/workspace/projects.js';
 
@@ -107,6 +107,20 @@ test('decision payload uses the viewed revision and rejects invisible notes and 
   assert(actionPayload('update_progress', '9.5', {}).error);
   assert(actionPayload('update_progress', '100', {}).error);
   assert.deepEqual(actionPayload('update_progress', '99', {}).data, { action: 'update_progress', progress: 99 });
+});
+
+test('completion guidance distinguishes open meetings from invalid progress and unrelated conflicts', () => {
+  assert.match(actionPayload('update_progress', '100', {}).error, /Projeyi tamamla/);
+  assert.match(actionPayload('update_progress', '101', {}).error, /0–99/);
+  assert.match(workspaceErrorMessage({ status: 409, code: 'PROJECT_HAS_OPEN_MEETINGS' }), /görüşmeleri sonuçlandırın/);
+  assert.doesNotMatch(workspaceErrorMessage({ status: 409, code: 'INVALID_PROJECT_STATE' }), /görüşme/);
+});
+
+test('empty rejection reasons require input while approval notes remain optional', () => {
+  const project = { revision: 2 };
+  assert.equal(actionPayload('reject', '  ', project).error, 'Ret gerekçesini yazın.');
+  assert.deepEqual(actionPayload('approve', '  ', project).data, { action: 'approve', expectedRevision: 2 });
+  assert.match(actionPayload('approve', 'a'.repeat(2001), project).error, /2000/);
 });
 
 test('DELETE sends no body and no content type, and preserves revision conflict codes', async (t) => {

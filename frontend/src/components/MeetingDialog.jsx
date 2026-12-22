@@ -96,7 +96,7 @@ export function MeetingDialog({ selected, role, conflict, onClose, onUpdate }) {
     const note = text.trim();
     const body = { action, ...(field ? { [action === 'complete' ? 'outcome' : 'decisionNote']: note } : {}) };
     if (field && (!validMeetingNote(note) || !fitsMeetingBody(body))) {
-      setFieldError('Anlamlı ve daha kısa bir açıklama girin.');
+      setFieldError(note ? 'Daha kısa ve okunabilir bir metin girin.' : `${field} alanını doldurun.`);
       event.currentTarget.elements.namedItem('note')?.focus();
       return;
     }

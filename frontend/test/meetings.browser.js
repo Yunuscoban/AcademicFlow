@@ -127,7 +127,9 @@ export async function runMeetingScenarios(context, base, student, advisor, scree
     assert.equal(posted.length, 0);
     await fill(shiftDay(slotDay, -10));
     await submit.click();
-    await shown('Görüşmenin başlangıç saati geçti.');
+    await shown('Başlangıç saati geçti. İleri bir tarih ve saat seçin.');
+    assert.equal(await page.getByLabel('Başlangıç', { exact: true }).getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.getByLabel('Görüşme notu (isteğe bağlı)').inputValue(), note);
     assert.equal(posted.length, 1);
     await fill(slotDay);
     await checkLayout(page, 'meeting-request', screenshots);
@@ -246,6 +248,14 @@ export async function runMeetingScenarios(context, base, student, advisor, scree
     await login(advisor, 'advisor');
     await page.getByRole('heading', { name: 'Görüşme ajandası' }).waitFor();
     await page.getByRole('link', { name: '3 incelenecek görüşme talebi' }).waitFor();
+    await page.goto(`${base}/projects/${first}`);
+    await button('Projeyi tamamla').click();
+    await command('Projeyi tamamla').click();
+    await dialog.getByRole('alert').filter({ hasText: 'bekleyen veya onaylanmış görüşmeleri sonuçlandırın' }).waitFor();
+    assert(await dialog.evaluate((node) => node.contains(document.activeElement)));
+    await dialog.getByRole('link', { name: 'Görüşmeleri aç' }).press('Enter');
+    await page.waitForURL((url) => url.pathname === '/meetings' && url.searchParams.get('projectId') === String(first) && url.searchParams.get('view') === 'list');
+    await entry(firstTitle, '10:30').getByText('Onay bekliyor').waitFor();
     await page.goto(`${base}/meetings?week=${slotDay}`);
     await entry(firstTitle, '10:30').waitFor();
     await openAction(firstTitle, '10:30', approval);
@@ -292,7 +302,7 @@ export async function runMeetingScenarios(context, base, student, advisor, scree
     await page.keyboard.press('Enter');
     await command('Talebi reddet').click();
     await command(confirmation).click();
-    await shown('Anlamlı ve daha kısa bir açıklama girin.');
+    await shown('Ret gerekçesi alanını doldurun.');
     await dialog.getByLabel('Ret gerekçesi').fill('Onaylanmış bir saha görüşmesiyle çakışıyor.');
     await checkLayout(page, 'meeting-decision', screenshots);
     await command(confirmation).click();

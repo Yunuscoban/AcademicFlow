@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { workspaceApi } from '../api/workspace.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export function useWorkspaceResource(path, load = workspaceApi.read) {
+export function useWorkspaceResource(path, load = workspaceApi.read, refreshKey) {
   const { refreshSession } = useAuth();
   const [generation, setGeneration] = useState(0);
   const [result, setResult] = useState(null);
@@ -11,19 +11,20 @@ export function useWorkspaceResource(path, load = workspaceApi.read) {
     if (!path) return;
     const controller = new AbortController();
     load(path, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult({ path, load, generation, data });
+      if (!controller.signal.aborted) setResult({ path, load, generation, refreshKey, data });
     }, (error) => {
       if (controller.signal.aborted) return;
       if (error.status === 401) refreshSession();
-      setResult({ path, load, generation, error });
+      setResult({ path, load, generation, refreshKey, error });
     });
     return () => controller.abort();
-  }, [path, load, generation, refreshSession]);
+  }, [path, load, generation, refreshKey, refreshSession]);
 
-  const current = result?.path === path && result.load === load && result.generation === generation ? result : null;
+  const sameResource = result?.path === path && result?.refreshKey === refreshKey;
+  const current = sameResource && result.load === load && result.generation === generation ? result : null;
   return {
     data: current?.data, error: current?.error,
-    previousData: result?.path === path ? result?.data : undefined,
+    previousData: sameResource ? result?.data : undefined,
     reload: () => setGeneration((value) => value + 1),
   };
 }

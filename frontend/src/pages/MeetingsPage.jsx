@@ -55,7 +55,7 @@ function Calendar({ week, records, filters, today, onOpen }) {
   );
 }
 
-export function MeetingsPage() {
+export function MeetingsPage({ notificationVisit }) {
   const { session: { user } } = useAuth();
   const student = user.role === 'student';
   const { state } = useLocation();
@@ -70,9 +70,10 @@ export function MeetingsPage() {
   const [notice, setNotice] = useState(state?.notice ?? '');
   const projects = useWorkspaceResource('/projects', loadProjectChoices);
   const week = useWorkspaceResource(weekly ? filters.week : null, loadMeetingWeek);
+  // Refresh the rows on a notification visit without remounting the filter controls.
   const list = useWorkspaceResource(weekly ? null : '/meetings' + meetingQuery({
     projectId: filters.projectId, status: filters.status, page: filters.page,
-  }));
+  }), undefined, notificationVisit);
   const current = weekly ? week : list;
   const lastPage = Math.max(1, Math.ceil((list.data?.meta.total ?? 0) / (list.data?.meta.pageSize ?? 10)));
 
@@ -104,6 +105,7 @@ export function MeetingsPage() {
 
   function onOpen(meeting, conflict) {
     returnFocus.current = null;
+    setNotice('');
     setSelected({ meeting, conflict });
   }
 

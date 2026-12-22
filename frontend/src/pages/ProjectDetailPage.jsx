@@ -19,16 +19,22 @@ const actions = {
 
 function ActionDialog({ action, project, onConfirm, onClose, pending, failure }) {
   const dialog = useRef(null);
+  const meetingsLink = useRef(null);
   const [error, setError] = useState('');
   const info = actions[action];
   const advisors = useWorkspaceResource(action === 'resubmit' ? '/advisors' : null);
-  const canSubmit = action !== 'resubmit' || !!advisors.data?.data.length;
+  const openMeetings = failure?.code === 'PROJECT_HAS_OPEN_MEETINGS';
+  const canSubmit = !openMeetings && (action !== 'resubmit' || !!advisors.data?.data.length);
 
   useLayoutEffect(() => {
     const element = dialog.current;
     element.showModal();
     return () => element.close();
   }, []);
+
+  useLayoutEffect(() => {
+    if (openMeetings && !dialog.current.contains(document.activeElement)) meetingsLink.current.focus();
+  }, [openMeetings]);
 
   function submit(event) {
     event.preventDefault();
@@ -51,7 +57,7 @@ function ActionDialog({ action, project, onConfirm, onClose, pending, failure })
       <form method="post" onSubmit={submit} noValidate aria-busy={pending}>
         <h2 id="action-title">{info.label}</h2>
         {info.description && <p id="action-description">{info.description}</p>}
-        {failure && <p className="feedback feedback-error" role="alert">{failure}</p>}
+        {failure && <p className="feedback feedback-error" role="alert">{workspaceErrorMessage(failure)}</p>}
         {info.field && <div className="form-field"><label htmlFor="action-value">{info.field}</label>
           {action === 'resubmit' ? !advisors.data ? <WorkspaceState error={advisors.error} reload={advisors.reload} pending={!advisors.error} />
             : <select {...input} disabled={pending || !canSubmit} defaultValue={project.advisorId}>
@@ -64,14 +70,17 @@ function ActionDialog({ action, project, onConfirm, onClose, pending, failure })
         </div>}
         <div className="workspace-actions">
           <button type="button" className="button button-secondary" onClick={onClose} disabled={pending} autoFocus>Vazgeç</button>
-          <button type="submit" className={`button ${info.danger ? 'workspace-danger' : 'button-primary'}`} disabled={pending || !canSubmit}>
+          {openMeetings ? <Link ref={meetingsLink} className="button button-primary" to={projectMeetings(project.id)}>Görüşmeleri aç</Link>
+            : <button type="submit" className={`button ${info.danger ? 'workspace-danger' : 'button-primary'}`} disabled={pending || !canSubmit}>
             {pending ? 'İşleniyor…' : info.label}
-          </button>
+          </button>}
         </div>
       </form>
     </dialog>
   );
 }
+
+const projectMeetings = (projectId) => `/meetings${meetingQuery({ projectId, view: 'list' })}`;
 
 function ProjectDetail({ id }) {
   const { session: { user } } = useAuth();
@@ -110,7 +119,7 @@ function ProjectDetail({ id }) {
           ? 'Başvuru siz incelerken değişti. Güncel ayrıntıları inceleyip yeniden karar verin.'
           : workspaceErrorMessage(failure) });
         reload();
-      } else setDialog({ action, failure: workspaceErrorMessage(failure) });
+      } else setDialog({ action, failure });
     });
   }
 
@@ -154,7 +163,7 @@ function ProjectDetail({ id }) {
               <Link className="workspace-link" to={feedbackPath(id)} state={{ listQuery: location.state?.listQuery }}>
                 Geri bildirim günlüğünü aç <span aria-hidden="true">↗</span>
               </Link>
-              <Link className="workspace-link" to={`/meetings${meetingQuery({ projectId: id, view: 'list' })}`}>Projenin görüşmelerini aç <span aria-hidden="true">↗</span></Link>
+              <Link className="workspace-link" to={projectMeetings(id)}>Projenin görüşmelerini aç <span aria-hidden="true">↗</span></Link>
               {user.role === 'student' && project.status === 'active' && <Link className="workspace-link" to={`/meetings/new${meetingQuery({ projectId: id })}`}>Görüşme talep et <span aria-hidden="true">↗</span></Link>}
             </nav>
             {project.decisionNote && <section className="workspace-section"><h2>{project.status === 'rejected' ? 'Ret gerekçesi' : 'Danışman notu'}</h2>

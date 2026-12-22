@@ -42,7 +42,8 @@ function NotFound() {
 }
 
 export default function App() {
-  const { pathname } = useLocation();
+  const { pathname, state, key } = useLocation();
+  const notificationVisit = state?.fromNotification ? key : undefined;
   const { session } = useAuth();
   const user = session.status === 'authenticated' ? session.user : null;
   const main = useRef(null);
@@ -52,12 +53,12 @@ export default function App() {
   const working = Boolean(workspace && user);
 
   useEffect(() => {
-    if (pathname !== previousPath.current) {
+    if (pathname !== previousPath.current || notificationVisit) {
       previousPath.current = pathname;
       main.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-  }, [pathname]);
+  }, [pathname, notificationVisit]);
 
   return (
     <>
@@ -89,10 +90,10 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardRedirect />} />
             <Route element={<WorkspaceLayout />}>
               <Route path="/projects" element={<ProjectListPage />} />
-              <Route path="/meetings" element={<MeetingsPage />} />
+              <Route path="/meetings" element={<MeetingsPage notificationVisit={notificationVisit} />} />
               <Route path="/notifications" element={<NotificationsPage />} />
-              <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-              <Route path="/projects/:projectId/feedback" element={<ProjectFeedbackPage />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailPage key={notificationVisit} />} />
+              <Route path="/projects/:projectId/feedback" element={<ProjectFeedbackPage key={notificationVisit} />} />
               <Route element={<RequireRole role="student" />}>
                 <Route path="/dashboard/student" element={<DashboardPage />} />
                 <Route path="/advisors" element={<DirectoryPage />} />

@@ -352,7 +352,7 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     assert.equal((await json(await advisorApi.get(`/api${path}`))).status, 'pending');
     await button('Başvuruyu reddet').click();
     await dialog().getByRole('button', { name: 'Başvuruyu reddet', exact: true }).click();
-    await visible('Görünür içerik taşıyan, en fazla 2000 karakterlik bir gerekçe yazın.');
+    await visible('Ret gerekçesini yazın.');
     const reason = 'Ölçüm sıklığını ve örnekleme dönemini açıklayın.';
     await page.getByLabel('Ret gerekçesi').fill(reason);
     await dialog().getByRole('button', { name: 'Başvuruyu reddet', exact: true }).click();
@@ -371,6 +371,9 @@ export async function runProjectScenarios(context, base, student, advisor, secon
     await submitAction('Başvuruyu onayla', 'Başvuru onaylandı.');
     await button('İlerlemeyi güncelle').click();
     await checkLayout(page, 'project-progress', screenshots);
+    await page.getByLabel('İlerleme yüzdesi').fill('100');
+    await dialog().getByRole('button', { name: 'İlerlemeyi güncelle', exact: true }).click();
+    await visible('İlerlemeyi %100 yapmak için “Projeyi tamamla” işlemini kullanın.');
     await page.getByLabel('İlerleme yüzdesi').fill('62');
     await dialog().getByRole('button', { name: 'İlerlemeyi güncelle', exact: true }).click();
     await visible('%62');

@@ -39,6 +39,7 @@ export function workspaceErrorMessage(error) {
   if (error.status === 404) return 'Bu kayıt bulunamadı veya erişim kapsamınız dışında.';
   if (error.code === 'INVALID_PROJECT_PARTICIPANTS') return 'Seçilen danışman artık atanamıyor. Danışman listesini yenileyip tekrar deneyin.';
   if (error.code === 'INVALID_PROJECT_STATE') return 'Projenin durumu değişti. Güncel durumu inceleyin.';
+  if (error.code === 'PROJECT_HAS_OPEN_MEETINGS') return 'Projeyi tamamlamak için önce bekleyen veya onaylanmış görüşmeleri sonuçlandırın.';
   if (error.code === 'PROJECT_SUBMISSION_CONFLICT') return 'Önceki başvuru farklı bilgilerle kaydedilmiş. Proje listenizi kontrol edin veya aynı bilgilerle tekrar gönderin.';
   if (error.code === 'PROJECT_SUBMISSION_GONE') return 'Önceki gönderimde oluşturulan proje artık erişilebilir değil.';
   if (error.status === 400 || error.status === 413) return 'Bilgileri ve alan sınırlarını kontrol edip tekrar deneyin.';

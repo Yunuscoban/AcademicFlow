@@ -1,6 +1,6 @@
 # AcademicFlow proje planı
 
-Son güncelleme **22 Aralık 2026**. Aşama **Meridyen arayüzünün son denetim düzeltmeleri**.
+Son güncelleme **22 Aralık 2026**. Aşama **Öğrenci ve danışman akışlarının son kullanıcı doğrulaması**.
 
 ## 1. Hedef ve iş akışları
 
@@ -160,7 +160,7 @@ Yeni talep anahtarı görüşme satırında saklanır. Proje kilidi altında ayn
 
 React Context oturumu ilk açılışta, girişten sonra ve doğrulanmış panel aktifken `GET /api/auth/me` üzerinden kontrol eder. Geçici ağ veya sunucu hatasında, bağlantı geri geldiğinde en fazla bir kontrol başlatılır. Çıkış bekleyen kontrolü iptal eder. React Router doğrulanmış role göre ekranı açar. `401` oturumun kaybı olarak işlenir. `403` ve bağlantı sorunları ayrı hata durumlarıdır. Korumalı API uçlarının yetki kararı sunucuda kalır. Metinler Türkçedir ve ikinci dil temel gereksinimler tamamlandıktan sonra ele alınır.
 
-Çalışma alanı kırık beyaz zemin, orman yeşili eylemler, serif bölüm başlıkları ve ince ayraçlarla düzenlenir. Proje listesi karşılaştırılabilir sütunlar, detay ekranı metin ve takip alanı kullanır. Dar ekranlarda tablo okunabilir satırlara dönüşür. Giriş ve kayıt görseli geniş ekranlarda görünür. Form etiketleri, alana bağlanan hatalar, klavye odağı ve semantik gezinme kullanılır.
+Çalışma alanı Meridyen tasarımını ve yerel Inter ile Manrope yazı tiplerini kullanır. Proje listesi karşılaştırılabilir sütunlar, detay ekranı metin ve takip alanı kullanır. Dar ekranlarda tablo okunabilir satırlara dönüşür. Form etiketleri, alana bağlanan hatalar, klavye odağı ve semantik gezinme kullanılır.
 
 Liste filtreleri ve sayfa bilgisi URL'ye yazılır. Önceki okuma istekleri gezinmede iptal edilir. Arama ve filtre gönderiminde odak mevcut kontrolde kalır. Sayfa değişiminde sonuç başlığına geçer. Form alanlarının kenarlıkları komşu zeminlere karşı en az 3:1 kontrast sağlar. Proje oluşturmanın sonucu belirsizse aynı gönderim anahtarı kullanılır. Düzenleme formu durum çakışmasında güncel bilgileri getirip açık taslağı korur. Danışman kararında görülen `revision` değeri `expectedRevision` olarak gönderilir. Revizyon çakışmasında detay yenilenir ve kullanıcıdan yeni karar alınır. Silme, yeniden gönderme ve tamamlama için onay diyaloğu kullanılır. [WCAG 2.2 metin dışı kontrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 
@@ -328,3 +328,7 @@ Görev 008 görsel iyileştirmesiyle genel bakış başlığı ve eylemleri ilk 
 300 backend ve 52 frontend testi, üretim derlemesi ve izole Docker Compose üzerinde gerçek Chrome regresyonları geçti. 360 pikselde menü içi ve dışı Escape, klavye odağı, gezinme ve tarayıcı geri düğmesi doğrulandı. İki lisansın kaynak ve üretim çıktısındaki SHA-256 özetleri eşleşti, izole uygulamada HTTP 200 ile tam lisans metinleri sunuldu. Mobil bildirim hedeflerinin yüksekliği ve kayıt ekranında 360 ile 1366 pikselde görsel üzerindeki metin kontrastı doğrulandı. Ekran görüntüleri `.cache/academicflow-screens-2vXJ4O` altında saklanıyor.
 
 **Görev 018C mobil hesap odağı.** Klavye odağı hesap menüsünden ayrıldığında menü kapanıyor ve ulaşılan kontrol odağı koruyor. 360 pikselde uzun kullanıcı adıyla bildirim filtresinin açık menüyle örtüşmesi yeniden üretildi. Tab ve Shift+Tab sırasında menünün kapandığı, filtrenin görünür ve klavyeyle kullanılabilir kaldığı doğrulandı. Önceki Escape, rota değişimi ve geri gezinme testleri dahil tüm izole Chrome regresyonları, 300 backend ve 52 frontend testi, üretim derlemesi ve `git diff --check` geçti.
+
+**Görev 019.** Öğrenci açık proje ekranında ilerleme bildirimine tıkladığında eski yüzdeyi görmeye devam ediyordu. Bildirimden her gelişte proje detayı, günlük veya filtreli görüşme listesi güncel veriyi alıyor. Proje tamamlamayı engelleyen açık görüşmelere diyalogdan erişiliyor. %100 ilerleme, eksik gerekçe ve geçmiş başlangıç zamanı için kullanıcıya hangi işlemi yapacağı gösteriliyor.
+
+Gerçek Chrome ve ayrı MySQL veritabanında kayıt, giriş, çıkış, oturum çerezi kaybı, proje kararları ve yeniden gönderim, görüşme ve geri bildirim akışları doğrulandı. Aynı adres açıkken ilerleme değişikliği, yeni geri bildirim ve görüşme iptali bildirimleriyle güncel kayıtlar görüntülendi. 300 backend ve 54 frontend testi, üretim derlemesi ve `git diff --check` geçti.

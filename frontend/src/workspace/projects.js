@@ -82,14 +82,16 @@ export function actionPayload(action, value, project) {
   switch (action) {
     case 'approve':
     case 'reject': {
+      if (action === 'reject' && !text) return { error: 'Ret gerekçesini yazın.' };
       if ((action === 'reject' || text) && !validProjectText(text, projectLimits.decisionNote)) {
-        return { error: 'Görünür içerik taşıyan, en fazla 2000 karakterlik bir gerekçe yazın.' };
+        return { error: 'En fazla 2000 karakterlik okunabilir bir metin girin.' };
       }
       return { data: { action, expectedRevision: project.revision, ...(text ? { decisionNote: text } : {}) } };
     }
     case 'resubmit':
       return positiveId(text) ? { data: { action, advisorId: Number(text) } } : { error: 'Bir danışman seçin.' };
     case 'update_progress':
+      if (text === '100') return { error: 'İlerlemeyi %100 yapmak için “Projeyi tamamla” işlemini kullanın.' };
       return /^\d{1,2}$/.test(text) ? { data: { action, progress: Number(text) } } : { error: '0–99 arasında bir tam sayı girin.' };
     default:
       return { data: { action } };

@@ -104,6 +104,10 @@ export function MeetingRequestPage() {
       if (definitiveFailure.has(failure.code) && submissions.clear(prepared.key)) {
         setSaved(null);
         setRecovered(false);
+        if (!recovered && failure.code === 'MEETING_START_PASSED') {
+          setErrors({ startsAt: 'Başlangıç saati geçti. İleri bir tarih ve saat seçin.' });
+          return;
+        }
       }
       if (failure.code === 'INVALID_PROJECT_STATE' || failure.code === 'PROJECT_NOT_FOUND') reload();
       setNotice(meetingErrorMessage(failure, workspaceErrorMessage));

@@ -31,7 +31,8 @@ function NotificationItem({ item, write, refreshing, fallback, onVisit }) {
   return <li className="notification-item" data-unread={unread}>
     <span className="notification-type"><NotificationIcon name={icon} /></span>
     <div className="notification-copy">
-      {href ? <Link ref={retainFocus} className="notification-target" to={href} onClick={onVisit}>{title}</Link> : <strong>{title}</strong>}
+      {href ? <Link ref={retainFocus} className="notification-target" to={href}
+        state={{ fromNotification: true }} onClick={onVisit}>{title}</Link> : <strong>{title}</strong>}
       {projectTitle && <p>{projectTitle}</p>}
       <time dateTime={item.createdAt}>{notificationDate(item.createdAt)}</time>
     </div>

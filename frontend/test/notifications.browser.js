@@ -307,6 +307,38 @@ export async function runNotificationScenarios(context, base, advisor, screensho
     await unread(2);
     await row('Yeni görüşme talebi').waitFor();
     assert.equal(await link('Proje başvurunuz onaylandı').count(), 0);
+
+    // The recipient already has the destination open when the other user acts.
+    await browserLogin(student);
+    await page.goto(`${base}/projects/${active.id}`);
+    await text('%46').waitFor();
+    await track({ action: 'update_progress', progress: 47 });
+    await bell().click();
+    await link('Proje ilerlemesi güncellendi').first().press('Enter');
+    await text('%47').waitFor({ timeout: 5000 });
+    assert(await page.getByRole('main').evaluate((node) => document.activeElement === node));
+
+    await page.goto(`${base}/projects/${active.id}/feedback`);
+    await text('1 geri bildirim').waitFor();
+    const body = 'Son bölümde kullandığınız arşiv kayıtlarının tarihlerini ekleyin.';
+    await result(await advisorApi.post(`/api/projects/${active.id}/feedback`, {
+      data: { body }, headers: { 'Idempotency-Key': key() },
+    }), 201);
+    await bell().click();
+    await link('Yeni danışman geri bildirimi').first().click();
+    await text(body).waitFor({ timeout: 5000 });
+    await text('2 geri bildirim').waitFor();
+
+    await page.goto(`${base}/meetings?projectId=${active.id}&view=list`);
+    const entry = page.locator(`[data-meeting-id="${meeting.id}"]`);
+    await entry.getByText('Onaylandı').waitFor();
+    await result(await advisorApi.patch(`/api/meetings/${meeting.id}/status`, {
+      data: { action: 'cancel', decisionNote: 'Saha ziyareti ertelendi.' },
+    }));
+    await bell().click();
+    await link('Görüşme iptal edildi').click();
+    await entry.getByText('İptal edildi').waitFor({ timeout: 5000 });
+    console.log('Browser: notifications refreshed the open project, feedback journal and meeting list.');
     console.log('Browser: notification delivery, polling, read state, routing, pagination, focus, lost responses and account isolation passed.');
   } finally {
     await page.close();
