@@ -2,9 +2,21 @@
 
 AcademicFlow, BMB315 Web Programlama dersi için geliştirilen bir tez ve proje danışmanlık takip sistemidir. Öğrenciler danışman seçip tez ve bitirme projelerini yönetir, görüşme talep eder ve geri bildirimlerini takip eder. Danışmanlar kendilerine yönlendirilen projeleri değerlendirir, ilerlemeyi günceller ve görüşme sonuçlarını kaydeder.
 
+- **Öğrenci:** Yunus Çoban (1240606047)
+- **Konu:** Tez ve Proje Danışmanlık Takibi
+- **Atanan ek özellik:** Docker Compose ile uygulama ve veritabanının tek komutla çalıştırılması.
+
+[Kurulum](#docker-compose-ile-çalıştırma) · [Örnek hesaplar](#danışman-hesabı) · [Ekran görüntüleri](#ekran-görüntüleri) · [Veritabanı](#veritabanı-mimarisi) · [API özeti](#api-özeti) · [Testler](#yerel-geliştirme-ve-test) · [Sınırlamalar](#bilinen-sınırlamalar-ve-sonraki-geliştirmeler)
+
 ## Mevcut durum
 
 Meridyen görsel sistemi karşılama, giriş, öğrenci kaydı ve rol bazlı çalışma alanlarında kullanılır. Öğrenciler başvurularını, görüşmelerini ve danışman notlarını takip eder. Danışmanlar karar kuyruğunu, öğrencilerini ve proje ilerlemesini yönetir. API ve MySQL sağlığı işletim için `/api/health` üzerinden kontrol edilir. Teknik tasarım ve kabul kriterleri [PROJECT_PLAN.md](PROJECT_PLAN.md) dosyasında yer alıyor.
+
+- Öğrenci kaydı, kontrollü danışman hesabı oluşturma ve rol bazlı erişim.
+- Proje başvurusu, düzenleme, silme, danışman kararı, yeniden gönderim ve ilerleme takibi.
+- Projelerde başlık araması, tür ve durum filtreleri ve sunucu taraflı sayfalama.
+- İstanbul saatine göre görüşme ajandası, çakışma denetimi ve görüşme sonuçları.
+- Geri bildirim günlüğü, gerçek veriye dayalı rol panelleri ve uygulama içi bildirimler.
 
 ## Teknolojiler
 
@@ -17,15 +29,36 @@ Meridyen görsel sistemi karşılama, giriş, öğrenci kaydı ve rol bazlı ça
 
 ## Docker Compose ile çalıştırma
 
-Docker Desktop açıkken, proje kökünde ilk kez kurulum yapıyorsan `.env.example` dosyasını `.env` olarak kopyala. `DB_PASSWORD` ve `DB_ROOT_PASSWORD` için farklı yerel parolalar belirle. `JWT_SECRET` için kriptografik olarak rastgele en az 32 baytlık bir anahtar kullan. 32 rastgele baytı 64 onaltılık karakter olarak saklayabilirsin. Mevcut kurulumda `.env` dosyasına yalnız eksik anahtarı ekle ve MySQL değerlerini koru. Yerel `.env` Git tarafından yok sayılır.
+**Gerekenler:** Docker Desktop (Docker Engine ve Compose eklentisi), modern bir tarayıcı ve PowerShell. Kaynak kodu yerelde derlemek veya otomatik testleri çalıştırmak için ayrıca Node.js 26.x ve npm gerekir. ZIP'ten çıkarılan proje kökünde terminal açın. Docker Desktop'ı başlatın.
+
+İlk kurulumda aşağıdaki PowerShell bloğu `.env.example` dosyasından yerel yapılandırmayı üretir. İki ayrı veritabanı parolası ve bağımsız JWT imzalama anahtarı rastgele oluşturulur. Mevcut `.env` dosyası korunur.
 
 ```powershell
 if (-not (Test-Path -LiteralPath .env)) {
-  Copy-Item -LiteralPath .env.example -Destination .env
+  function New-LocalSecret {
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+  }
+  $config = Get-Content -LiteralPath .env.example -Raw
+  $config = $config -replace '(?m)^DB_PASSWORD=[^\r\n]*', ('DB_PASSWORD=' + (New-LocalSecret))
+  $config = $config -replace '(?m)^DB_ROOT_PASSWORD=[^\r\n]*', ('DB_ROOT_PASSWORD=' + (New-LocalSecret))
+  $config = $config -replace '(?m)^JWT_SECRET=[^\r\n]*', ('JWT_SECRET=' + (New-LocalSecret))
+  [IO.File]::WriteAllText((Join-Path (Get-Location).Path '.env'), $config, [Text.UTF8Encoding]::new($false))
 }
 ```
 
-`.env` dosyasını kaydettikten sonra çalıştır.
+| Ortam değişkeni | Yerel kurulum |
+|---|---|
+| `APP_PORT` | `8080`. Kullanılabilir bir port seçilebilir. |
+| `DB_NAME`, `DB_USER` | `academicflow`, `academicflow` |
+| `DB_PASSWORD`, `DB_ROOT_PASSWORD` | Kurulumda üretilen iki ayrı parola |
+| `JWT_SECRET` | Bağımsız, rastgele 32 baytlık anahtarın hex gösterimi |
+| `LOCAL_HTTP` | `true`, yalnız yerel loopback HTTP kullanımı |
+| `APP_ORIGINS` | Boş bırakılırsa yapılandırılan loopback adresleri |
+
+`.env` Git dışında tutulur. Kurulumdan sonra uygulamayı ve MySQL'i birlikte başlatmak için çalıştırın.
 
 ```powershell
 docker compose up --build
@@ -43,7 +76,98 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 MySQL bağlantısı kullanılabiliyorsa uç HTTP 200, bağlantı kurulamazsa HTTP 503 döndürür. `docker compose stop` servisleri durdurur ve veriyi korur.
 
-### Mevcut veritabanını yükseltme
+### Danışman hesabı
+
+Temiz kurulum boş bir veritabanıyla başlar. Öğrenci kaydı arayüzden yapılır. Danışman hesabını oluşturmak için Compose çalışırken ikinci bir etkileşimli terminalde aşağıdaki komutu çalıştırın.
+
+```powershell
+docker compose exec app npm run advisor:create
+```
+
+Komut ad, e-posta ve ekranda gösterilmeyen parolayı sorar. Her iki hesap için en az 12 karakterli, yerel olarak belirlediğiniz farklı parolalar kullanın. Aşağıdaki bilgiler örnektir. Hesapları ilk kurulumda oluşturmanız gerekir.
+
+| Rol | Örnek ad | Örnek e-posta | Hesap oluşturma |
+|---|---|---|---|
+| Danışman | Dr. Örnek Danışman | `danisman@example.test` | Operatör komutu |
+| Öğrenci | Örnek Öğrenci | `ogrenci@example.test` | [Öğrenci kaydı](http://127.0.0.1:8080/register) |
+
+1. Danışman hesabını operatör komutuyla oluşturun.
+2. Öğrenci hesabını kayıt ekranından oluşturun ve [giriş ekranından](http://127.0.0.1:8080/login) giriş yapın.
+3. Yeni proje oluşturup danışman olarak örnek danışmanı seçin.
+4. Çıkış yapın, danışman hesabıyla giriş yapın, başvuruyu onaylayın ve ilerlemeyi güncelleyin.
+5. Öğrenci görüşme isteyebilir. Danışman isteği değerlendirir ve etkin proje için geri bildirim oluşturabilir.
+
+## Ekran görüntüleri
+
+Güncel Meridyen arayüzü, temiz ve izole MySQL kurulumunda sentetik akademik kayıtlarla gerçek Chrome üzerinden görüntülendi.
+
+### Giriş
+
+![AcademicFlow giriş ekranı](docs/screenshots/01-login.jpg)
+
+### Öğrenci genel bakış
+
+![Öğrencinin proje ilerlemesi, görüşmeleri ve geri bildirimleri](docs/screenshots/02-student-dashboard.jpg)
+
+### Proje listesi
+
+![Arama, filtreleme ve sayfalama içeren proje listesi](docs/screenshots/03-project-list.jpg)
+
+### Proje oluşturma
+
+![Öğrenci proje başvuru formu](docs/screenshots/04-project-form.jpg)
+
+### Danışman proje detayı
+
+![Danışmanın proje detayında ilerleme ve durum işlemleri](docs/screenshots/05-project-detail.jpg)
+
+## Veritabanı mimarisi
+
+MySQL 8.4 üzerinde Sequelize kullanılır. Uygulama şeması on sürümlü migration ile kurulur. Altı uygulama tablosu ve migration geçmişini tutan `SequelizeMeta` tablosu vardır.
+
+```mermaid
+erDiagram
+    USERS ||--o{ PROJECTS : student
+    USERS ||--o{ PROJECTS : advisor
+    USERS ||--o{ PROJECT_SUBMISSIONS : submits
+    PROJECTS ||--o{ MEETINGS : includes
+    PROJECTS ||--o{ FEEDBACK : receives
+    USERS ||--o{ FEEDBACK : writes
+    USERS ||--o{ NOTIFICATIONS : receives
+    PROJECTS o|--o{ NOTIFICATIONS : target
+    MEETINGS o|--o{ NOTIFICATIONS : target
+    FEEDBACK o|--o{ NOTIFICATIONS : target
+```
+
+| Tablo | Sorumluluk |
+|---|---|
+| `users` | Öğrenci ve danışman hesapları, benzersiz e-posta, bcrypt parola hash'i |
+| `projects` | Öğrenci ve danışman ilişkileri, başvuru durumu, revizyon ve ilerleme |
+| `project_submissions` | Öğrenciye bağlı başvuru anahtarı, istek özeti ve oluşturulan proje kimliği |
+| `meetings` | Projeye bağlı görüşme zamanı, durumu, gerekçeler ve sonuç |
+| `feedback` | Projeye ve atanmış danışmana bağlı geri bildirim geçmişi |
+| `notifications` | Alıcıya bağlı olay, ilgili kayıt referansları ve okunma zamanı |
+
+Yabancı anahtarlar, benzersiz indeksler ve CHECK kısıtları veri bütünlüğünü korur. Proje başvuru anahtarı, silinen projeden sonra da geçmişi koruyacak şekilde proje kimliğini saklar. Transaction'lar durum geçişlerini, görüşme çakışmalarını ve bildirim yazımını birlikte denetler. Tarihler UTC saklanır ve İstanbul saatinde gösterilir. Alanlar ve kısıtlar [proje planındaki veri modelinde](PROJECT_PLAN.md#3-veri-modeli-ve-erd) açıklanır.
+
+## API özeti
+
+Express üzerinde 23 REST işlemi bulunur. Aşağıdaki grupların ayrıntılı istek ve yanıt sözleşmeleri README'nin sonraki bölümlerindedir.
+
+| Grup | Metot ve yol | İşlem sayısı |
+|---|---|---:|
+| Sağlık | GET `/api/health` | 1 |
+| Oturum | POST `/api/auth/register`, POST `/api/auth/login`, GET `/api/auth/me`, POST `/api/auth/logout` | 4 |
+| Genel bakış | GET `/api/dashboard` | 1 |
+| Dizin | GET `/api/advisors`, GET `/api/students` | 2 |
+| Projeler | GET/POST `/api/projects`, GET/PATCH/DELETE `/api/projects/:projectId`, PATCH `/api/projects/:projectId/tracking` | 6 |
+| Görüşmeler | GET `/api/meetings`, POST `/api/projects/:projectId/meetings`, PATCH `/api/meetings/:meetingId/status` | 3 |
+| Geri bildirim | GET/POST `/api/projects/:projectId/feedback` | 2 |
+| Bildirimler | GET `/api/notifications`, GET `/api/notifications/unread-count`, PATCH `/api/notifications/:notificationId/read`, PATCH `/api/notifications/read-all` | 4 |
+
+JWT imzalı HttpOnly çerez, sunucuda rol ve kaynak sahipliği kontrolü, bcrypt, girdi doğrulaması, Origin denetimi, Helmet, giriş hız sınırı ve ORM/bağlı sorgu değerleri kullanılır. React metinleri güvenli biçimde işler. API 200, 201, 204 başarı kodları ve 400, 401, 403, 404, 409, 413, 429 gibi uygun hata kodları döndürür.
+
+## Mevcut veritabanını yükseltme
 
 `20261206000100-create-projects.js` tabloyu kurar. `20261206000200-enforce-project-integrity.js` mevcut tabloya rol ve alan kısıtlarını ekler. `20261207000100-add-project-revision.js`, mevcut ve yeni projelerde başlangıç değeri `1` olan `revision` sütununu ekler. İleri migration'lar kullanıcıları ve geçerli proje kayıtlarını korur.
 
@@ -83,6 +207,8 @@ Canlı ve veri içeren kurulumlarda şema düzeltmelerini yeni bir ileri migrati
 - Danışman bekleyen talebi onaylar veya gerekçeyle reddeder. Öğrenci bekleyen talebi ya da başlamamış onaylı görüşmeyi iptal edebilir. Danışman yapılmayan, onaylı görüşmeyi gerekçeyle iptal eder veya bitişten sonra gerçekleşen görüşmenin sonucunu kaydeder. `rejected`, `cancelled` ve `completed` son durumlardır. Projeyi tamamlamak için açık görüşme kalmaması gerekir. Görüşme geçmişi proje silmeyi ve katılımcı değişikliğini engeller.
 
 ## Yerel geliştirme ve test
+
+23 Aralık 2026 tarihindeki teslim hazırlığında 300 Jest/Supertest backend testi ve 54 Node.js frontend testi olmak üzere 354 otomatik test geçti. Vite üretim derlemesi tamamlandı. Temiz proje kopyasında ayrı Compose projesi ile on migration, iki servis sağlık kontrolü ve gerçek Chrome'da sentetik öğrenci/danışman akışı doğrulandı.
 
 Yerel komutlar Node.js 26 LTS gerektirir. PowerShell'de `npm.cmd` kullan. Compose çalışırken Vite ön yüzü için ikinci bir terminalde aşağıdaki komutları çalıştır. Vite, `/api` isteklerini `.env` dosyasındaki `APP_PORT` üzerinden Express'e iletir.
 
@@ -176,21 +302,6 @@ Yeni öğrenci ve danışman parolaları en az 12 karakter ve en fazla 72 UTF-8 
 Üç POST isteğinde izin verilen adresi belirten `Origin` başlığı gerekir. Eksik, `null` veya eşleşmeyen Origin **403** alır. Varsayılan adresler `http://127.0.0.1:8080` (veya yapılandırılmış `APP_PORT`) ve `http://127.0.0.1:5173` olur. `APP_ORIGINS`, bu varsayılanları virgülle ayrılmış tam adreslerle değiştirebilir. Yerel HTTP modu loopback adresleri kabul eder. HTTPS dağıtımında `LOCAL_HTTP=false` ve açıkça tanımlanmış HTTPS kaynakları kullanılır.
 
 Hız sınırları tek sunucu sürecinde tutulur. Kayıt IP başına saatte 10 isteğe, başarısız giriş 15 dakikada IP başına 30 ve IP ile e-posta birleşimi başına 5 denemeye izin verir. Sınır aşıldığında **429** ve `Retry-After` döner. Express istemci IP'si için proxy başlıklarına güvenmez.
-
-### Danışman hesabı
-
-Compose çalışırken yerel erişimi olan operatör aşağıdaki komutu etkileşimli terminalde çalıştırır. Komut adı, e-postayı ve ekranda gösterilmeyen parolayı sorar.
-
-```powershell
-docker compose exec app npm run advisor:create
-```
-
-| Rol | Örnek e-posta | Hesap oluşturma |
-|---|---|---|
-| Öğrenci | `ogrenci@example.test` | `/register` ekranı |
-| Danışman | `danisman@example.test` | Operatör komutu |
-
-Bu adresler örnektir. Parolalar hesap oluşturulurken yerel olarak belirlenir. Teslim için çalışan uygulamadan alınmış 3–5 ekran görüntüsü burada yayımlanacak.
 
 ## Proje ve danışman API'si
 
@@ -335,6 +446,18 @@ Geçersiz alan, tarih veya anahtar `400 VALIDATION_ERROR`, bozuk JSON `400 INVAL
 
 ## Yapay zekâ kullanımı
 
-OpenAI Codex, teknik planlama, uygulama altyapısı, veri modeli, arayüz, test, Docker ve CI çalışmalarında kullanıldı. Meridyen araştırma rölyefi bu proje için OpenAI ImageGen ile üretildi. Yerel [WebP görseli](frontend/src/assets/research-relief.webp) karşılama, oturum ve öğrenci panelindeki etkin proje yüzeyinde kullanılır. Kapak deseni CSS ile oluşturulur. Bu görseller akademik ölçüm veya araştırma sonucu içermez. Prototipin belirli bir örnek teze ait kıyı illüstrasyonu üretim projesi kapaklarına aktarılmadı.
+ChatGPT/Codex, teknik planlama, uygulama altyapısı, veri modeli, arayüz, kaynak kod üretimi ve düzenleme, testler, hata düzeltmeleri, Docker, CI ve dokümantasyon çalışmalarında aktif olarak kullanıldı. Geliştirme görevleri, tasarım tercihleri, bağımsız denetim talepleri ve commit kararları öğrenci tarafından yönlendirildi. Yapay zekâ doğrudan kod üretimine de katkı verdi. Context7 MCP teknik dokümantasyon araştırmasında kullanıldı.
+
+Meridyen araştırma rölyefi bu proje için OpenAI ImageGen ile üretildi. Yerel [WebP görseli](frontend/src/assets/research-relief.webp) karşılama, oturum ve öğrenci panelindeki etkin proje yüzeyinde kullanılır. Kapak deseni CSS ile oluşturulur. Bu görseller akademik ölçüm veya araştırma sonucu içermez. Prototipin belirli bir örnek teze ait kıyı illüstrasyonu üretim projesi kapaklarına aktarılmadı.
 
 Inter ve Manrope Google Fonts'tan alınan yerel Latin ve Latin Extended WOFF2 dosyalarıyla sunulur. Fontlar SIL Open Font License 1.1 kapsamındadır. Lisans metinleri `frontend/public/licenses/` altında tutulur ve üretim derlemesiyle Docker imajına aktarılır. Tarayıcı testi dağıtılan `/licenses/inter-OFL.txt` ve `/licenses/manrope-OFL.txt` yanıtlarının kaynak lisans metinleriyle birebir eşleştiğini denetler. [Inter lisansı](frontend/public/licenses/inter-OFL.txt) · [Manrope lisansı](frontend/public/licenses/manrope-OFL.txt)
+
+## Bilinen sınırlamalar ve sonraki geliştirmeler
+
+- Açık öğrenci kaydı e-posta sahipliğini doğrulamıyor. Çıkış çerezi kaldırır, daha önce ele geçirilmiş bir JWT süresi dolana kadar geçerli kalabilir.
+- Giriş hız sınırları tek Express sürecinin belleğindedir. Canlı ters proxy dağıtımı, HTTPS ve sunucu tarafı oturum iptali ayrıca değerlendirilmelidir.
+- Haftalık ajanda gerekli görüşme sayfalarını okur. Tarih aralığı filtresi ve yoğun veri kümelerinde sorgu performansı optimizasyonu sonraki çalışmalara bırakıldı.
+- Önceki üretim bağımlılığı denetiminde backend için yedi orta düzey bulgu izleniyordu. Uyumlu paket sürümleri ve MySQL sorgu yürütme zaman sınırı teknik takip listesindedir.
+- İngilizce arayüz, yönetici paneli, e-posta/push bildirimleri ve canlı demo dönem ödevi tesliminin dışındaki geliştirmelerdir.
+
+Güvenlik ve performans konularının ayrıntılı takibi [PROJECT_PLAN.md](PROJECT_PLAN.md) içindedir.
